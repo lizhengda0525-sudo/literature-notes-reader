@@ -1,4 +1,4 @@
 interface:
   display_name: "文献研究全流程"
   short_description: "管理本地论文、双语精读及图表公式资料，衔接专题比较与研究想法"
-  default_prompt: "使用 $literature-workflow 阅读收件箱中的论文，保存本地笔记并更新项目进度。"
+  default_prompt: "使用 $literature-workflow 按本次问题查询状态、解释指定原页或完成整篇精读。"

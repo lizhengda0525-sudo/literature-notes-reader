@@ -360,13 +360,14 @@ function clearPaper() {
   window.readerDesktop?.paperChanged?.();
   document.title = "精读笔记库";
 }
-async function refresh() {
+async function refresh(reloadPaper = true) {
   const request = ++catalogRequest;
   rememberPosition();
   const catalog = await window.readerDesktop.listPapers();
   if (request !== catalogRequest) return;
   const papers = Array.isArray(catalog) ? catalog : catalog.papers;
   state.questionTitles = catalog.question_titles || {};
+  state.researchAssets = catalog.research_assets || {items: [], errors: []};
   state.papers = papers;
   window.readerDesktop?.catalogChanged?.();
   for (const [id, field, title] of [["rq-filter", "research_questions", "全部问题"], ["tag-filter", "tags", "全部标签"]]) {
@@ -378,6 +379,7 @@ async function refresh() {
     select.value = values.includes(previous) ? previous : "";
   }
   renderLibrary();
+  if (!reloadPaper) return;
   const target = papers.find(p => p.id === (state.paper?.id || state.ui.last_paper)) || papers[0];
   if (target) await loadPaper(target.id);
   else clearPaper();
@@ -452,6 +454,7 @@ document.addEventListener("keydown", event => {
   }
   if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]") || event.target.closest("input,textarea,select,[contenteditable=true]")) return;
   if (state.view === "resources") { event.preventDefault(); $("resource-search").focus(); return; }
+  if (state.view === "assets") { event.preventDefault(); $("asset-search").focus(); return; }
   if (state.view !== "reading") return;
   event.preventDefault();
   revealLibrary();

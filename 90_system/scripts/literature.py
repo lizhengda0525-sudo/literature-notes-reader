@@ -14,7 +14,7 @@ import subprocess
 import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from paper_resources import validate_resource_catalog
+from paper_resources import read_research_assets, validate_resource_catalog
 
 READING = ("queued", "skimmed", "deep_read", "skipped")
 VERIFICATION = ("unreviewed", "partial", "reviewed")
@@ -362,7 +362,7 @@ class Workspace:
             decision = re.search(r"(?:你|您|用户|读者)(?:的|已|来|自行|另行)?(?:决定|确认|选择)", figure)
             if not has_figure and not decision:
                 errors.append("主方法框架图需嵌入本篇作者原图，缺图时请说明情况并标记“待你决定”。")
-        errors.extend(self.link_errors(path, require_inventory=bilingual))
+        errors.extend(self.link_errors(path, require_inventory=bilingual, paper_meta=meta))
         return errors
 
     def status(self, pid, reading=None, verification=None, user_confirmed=False):
@@ -374,6 +374,11 @@ class Workspace:
         if verification == "reviewed" and not user_confirmed:
             raise WorkspaceError("Human review requires explicit user confirmation and --user-confirmed.")
         before = {"reading": meta["reading_status"], "verification": meta["verification_status"]}
+        source_changed = (reading in ("skimmed", "deep_read")
+                          and meta.get("note_source_sha256") != self.source(meta)["sha256"])
+        if (reading is None or reading == before["reading"]) and (
+                verification is None or verification == before["verification"]) and not source_changed:
+            return {"paper_id": pid, **before}
         if reading:
             meta["reading_status"] = reading
             if reading in ("skimmed", "deep_read"):
@@ -510,7 +515,7 @@ class Workspace:
         (self.project / "catalog.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         return {"papers": len(papers), "artifacts": len(artifacts)}
 
-    def link_errors(self, path, require_inventory=False):
+    def link_errors(self, path, require_inventory=False, *, paper_meta=None):
         errors = []
         resource_ids = set()
         for _, quoted, plain in NOTE_LINK.findall(path.read_text(encoding="utf-8-sig")):
@@ -530,7 +535,9 @@ class Workspace:
             elif not resolved.exists():
                 errors.append(f"Broken local link: {target}")
         if path.name == "close-reading.md" and path.parent.parent == self.papers:
-            errors.extend(validate_resource_catalog(path.parent, resource_ids, require_inventory))
+            errors.extend(validate_resource_catalog(path.parent, resource_ids, require_inventory, paper_meta=paper_meta))
+            _, asset_errors = read_research_assets(path.parent)
+            errors.extend(asset_errors)
         return errors
 
     def check(self):
@@ -596,7 +603,7 @@ class Workspace:
                 elif meta["reading_status"] == "deep_read":
                     errors.extend(f"{pid}: {m}" for m in self.note_complete(pid))
                 else:
-                    errors.extend(f"{pid}: {m}" for m in self.link_errors(note))
+                    errors.extend(f"{pid}: {m}" for m in self.link_errors(note, paper_meta=meta))
                 if meta.get("note_source_sha256") not in (None, active["sha256"]):
                     warnings.append(f"{pid}: note belongs to a previous PDF version")
                 doi = normalize_doi(meta.get("doi"))
@@ -824,8 +831,6 @@ def main(argv=None):
         elif command == "add-version":
             result = ws.add_version(args.paper_id, args.pdf, args.label, args.activate, args.keep_inbox)
         elif command == "status":
-            if not args.reading and not args.verification:
-                raise WorkspaceError("Provide --reading or --verification.")
             result = ws.status(args.paper_id, args.reading, args.verification, args.user_confirmed)
         elif command == "index":
             result = ws.index()

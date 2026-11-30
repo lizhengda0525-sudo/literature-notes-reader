@@ -182,6 +182,22 @@ class WorkspaceBehaviorTests(unittest.TestCase):
         self.assertEqual(self.ws.paper(pid)["verification_status"], "unreviewed")
         self.assertTrue(self.ws.check()["ok"])
 
+    def test_status_query_and_repeated_transition_preserve_history(self):
+        pid = self.add()
+        self.finish_note(pid)
+        saved = self.ws.status(pid, reading="deep_read")
+        meta = self.ws.paper(pid)
+        with patch.object(self.ws, "index", side_effect=AssertionError("unexpected index")):
+            self.assertEqual(self.ws.status(pid), saved)
+            self.assertEqual(self.ws.status(pid, reading="deep_read"), saved)
+        self.assertEqual(self.ws.paper(pid), meta)
+        second = make_pdf(self.root / "10_inbox/next.pdf", "new edition")
+        self.ws.add_version(pid, second, "revised", activate=True)
+        self.ws.status(pid, reading="deep_read")
+        changed = self.ws.paper(pid)
+        self.assertEqual(changed["note_source_sha256"], self.ws.source(changed)["sha256"])
+        self.assertNotEqual(changed["note_source_sha256"], meta["note_source_sha256"])
+
     def test_framework_figure_needs_a_local_image_or_a_reader_decision(self):
         pid = self.add()
         for figure in ("", "Generic text", "![remote](https://example.org/figure.png)",
@@ -380,6 +396,34 @@ class WorkspaceBehaviorTests(unittest.TestCase):
         self.ws.clean(first)
         self.ws.clean(second)
         self.assertFalse((self.root / ".tmp").exists())
+
+    def test_attachment_files_and_registered_hashes_checked_in_each_inventory(self):
+        pid = self.add()
+        note = self.finish_note(pid)
+        self.ws.status(pid, reading="deep_read")
+        zip_file = note.parent / "supplemental.zip"
+        zip_file.write_bytes(b"fixture archived code and datasets")
+        attachment = {"label": "Supplemental", "scope": "supplement", "status": "available",
+                      "file": zip_file.name, "media_type": "application/zip", "sha256": sha(zip_file)}
+        metadata, resources = note.parent / "paper.json", note.parent / "resources.json"
+        for file in (metadata, resources):
+            item = load(file)
+            item["attachments"] = [attachment]
+            dump(file, item)
+        self.assertTrue(self.ws.check()["ok"])
+        zip_file.write_bytes(b"altered")
+        messages = self.ws.check()["errors"]
+        for owner in (metadata.name, resources.name):
+            self.assertTrue(any(owner in m and "SHA-256" in m for m in messages), messages)
+        zip_file.unlink()
+        self.assertTrue(any("找不到本地文件 supplemental.zip" in m for m in self.ws.check()["errors"]))
+        item = load(resources)
+        item["attachments"] = [{"status": "unavailable", "label": "Missing archival source"}]
+        dump(resources, item)
+        item = load(metadata)
+        del item["attachments"]
+        dump(metadata, item)
+        self.assertTrue(self.ws.check()["ok"])
 
     def test_cleanup_retains_unknown_content_without_partial_deletion(self):
         pid = self.add()

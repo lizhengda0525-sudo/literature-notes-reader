@@ -119,6 +119,20 @@ body:not(.editing-note) #save-note,body:not(.editing-note) #save-status,.editing
 .row-action {font-size:12px;color:var(--quiet);white-space:nowrap}
 .study-empty,.study-muted {font:13px/1.7 var(--ui-font);color:var(--quiet)}
 .study-empty {padding:20px 0 5px}
+.asset-filters {grid-template-columns:minmax(180px,1.3fr) minmax(100px,.65fr) minmax(160px,1fr)}
+#asset-results {display:grid;gap:12px}
+.asset-card {padding:16px 20px;border:1px solid var(--line);border-radius:16px;background:var(--raised);overflow-wrap:anywhere}
+.asset-head,.asset-actions {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.asset-head h2 {margin:0;font:650 18px/1.45 var(--ui-font);color:var(--ink)}
+.asset-kind,.asset-models,.asset-source small {color:var(--quiet);font:12px/1.55 var(--ui-font)}
+.asset-kind {margin-left:auto}
+.asset-models,.asset-source p {margin:5px 0}
+.asset-source {margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
+.asset-paper-link {padding:0;background:transparent;border:0;text-align:left;color:var(--green);font:600 13px/1.5 var(--ui-font)}
+.asset-source p {font:14px/1.6 var(--ui-font)}
+.asset-source small {display:block}
+.asset-actions {margin-top:8px}
+.asset-actions button {padding:4px 10px;font:13px/1.4 var(--ui-font)}
 
 .resume-card {
   width:100%;display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left;
@@ -128,7 +142,7 @@ body:not(.editing-note) #save-note,body:not(.editing-note) #save-status,.editing
 .resume-card small {font:12px/1.4 var(--ui-font);color:var(--quiet)}
 .resume-card strong {font:600 clamp(17px,1.65vw,24px)/1.38 var(--serif);overflow-wrap:anywhere}
 .resume-action {color:var(--green);font-size:13px;white-space:nowrap}
-.stats-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0 22px;border-block:1px solid var(--line)}
+.stats-grid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:18px 0 22px;border-block:1px solid var(--line)}
 .metric {display:grid;justify-items:start;gap:6px;padding:14px 18px;text-align:left;border:0;border-radius:0;border-right:1px solid var(--line);background:transparent}
 .metric:first-child {padding-left:9px}.metric:last-child {border:0}
 .metric>span {color:var(--quiet);font-size:13px}
@@ -169,7 +183,10 @@ body:not(.editing-note) #save-note,body:not(.editing-note) #save-status,.editing
   #reference-library {font-size:11px}
   .study-page {padding-inline:15px}.workbench-panels {gap:10px}
   .resource-filters {grid-template-columns:minmax(0,1fr) minmax(100px,.55fr)}
-  #resource-search {grid-column:1 / -1}
+  #resource-search,#asset-search {grid-column:1 / -1}
+  .stats-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stats-grid .metric:nth-child(-n+3) {border-bottom:1px solid var(--line)}
+  .stats-grid .metric:nth-child(3) {border-right:0}
 }
 @media (max-width:505px) {
   .app-bar .brand {padding-right:6px}.app-bar #project-name {display:none}

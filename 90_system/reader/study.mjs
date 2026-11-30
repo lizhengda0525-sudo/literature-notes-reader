@@ -3,6 +3,7 @@ import {state, loadPaper, imageUrl, notice, rememberPosition, renderLibrary, clo
 const $ = id => document.getElementById(id);
 const types = {figure: "图", table: "表", equation: "公式"};
 const scopes = {main: "正文", supplement: "补充材料"};
+const assetKinds = {code: "代码与模型", dataset: "数据集"};
 
 function node(tag, content, className) {
   const element = document.createElement(tag);
@@ -29,6 +30,7 @@ function sourceLabel(source) {
 
 export function initStudyViews(showReadMode) {
   let activeKind = "", selected = null, returnFocus = null, viewSerial = 0, catalog = [];
+  let assetKind = "";
   const tabs = [...document.querySelectorAll(".view-tabs button")];
 
   function showView(name) {
@@ -50,6 +52,7 @@ export function initStudyViews(showReadMode) {
       $("note-scroll").scrollTop = Number(state.ui.positions?.[state.paper.id]) || 0;
     }
     if (name === "resources") renderResources();
+    if (name === "assets") renderAssets();
     if (name === "workbench") renderWorkbench();
   }
 
@@ -224,6 +227,86 @@ export function initStudyViews(showReadMode) {
     }
   }
 
+  function resetAssetFilters(kind = "") {
+    assetKind = kind;
+    for (const id of ["asset-category", "asset-paper", "asset-search"]) $(id).value = "";
+  }
+
+  async function openAssetPaper(pid) {
+    const ticket = ++viewSerial;
+    if (pid !== state.paper?.id && !await loadPaper(pid)) return;
+    if (ticket !== viewSerial || state.paper?.id !== pid) return;
+    showView("reading");
+    if (state.mode === "edit") $("note-editor").focus({preventScroll:true});
+    else $("note-scroll").focus({preventScroll:true});
+  }
+
+  function renderAssets() {
+    const {items, errors} = state.researchAssets || {items: [], errors: []};
+    const pid = $("asset-paper").value, category = $("asset-category").value;
+    const words = $("asset-search").value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const results = $("asset-results"), warnings = $("asset-errors");
+    results.replaceChildren();
+    warnings.replaceChildren();
+    const messages = errors.filter(entry => !pid || entry.paper_id === pid);
+    if (messages.length) {
+      const details = node("details", null, "coverage-details");
+      const list = node("ul");
+      for (const entry of messages) list.append(node("li", entry.paper_id + " · " + entry.message));
+      details.append(node("summary", "查看资源清单问题（" + messages.length + "）"), list);
+      warnings.append(details);
+    }
+    for (const tab of $("asset-kinds").querySelectorAll("button")) {
+      tab.setAttribute("aria-pressed", String(tab.dataset.kind === assetKind));
+    }
+    let shown = 0;
+    for (const item of items) {
+      if (assetKind && item.kind !== assetKind) continue;
+      const matches = item.sources.some(source => {
+        if ((pid && source.paper_id !== pid) || (category && source.category !== category)) return false;
+        const search = [item.name, source.name, ...source.models, source.description, source.category, source.license,
+          source.availability, source.paper_id, source.paper_title, source.url].join(" ").toLocaleLowerCase();
+        return words.every(word => search.includes(word));
+      });
+      if (!matches) continue;
+      shown++;
+      const card = node("article", null, "asset-card");
+      card.dataset.assetId = item.id;
+      const head = node("header", null, "asset-head");
+      head.append(node("h2", item.name), node("span", assetKinds[item.kind], "asset-kind"));
+      card.append(head);
+      if (item.models.length) card.append(node("p", "模型 · " + item.models.join("、"), "asset-models"));
+      for (const source of item.sources) {
+        const row = node("section", null, "asset-source");
+        const paper = button(source.paper_id + " · " + source.paper_title,
+          () => openAssetPaper(source.paper_id).catch(notice), "asset-paper-link");
+        paper.title = "打开这篇论文的笔记";
+        row.append(paper);
+        if (source.name !== item.name) row.append(node("small", source.name));
+        if (source.description) row.append(node("p", source.description));
+        const fields = [source.category, source.availability, source.license && "许可 · " + source.license].filter(Boolean);
+        if (fields.length) row.append(node("small", fields.join("　/　")));
+        const actions = node("div", null, "asset-actions");
+        for (const [target, value, label] of [["web", source.url, "访问资源网页 ↗"], ["local", source.local_file, "定位本地文件"]]) {
+          if (!value) continue;
+          const action = button(label, () => window.readerDesktop.openResearchAsset(source.paper_id, item.kind, item.id, target).catch(notice));
+          action.title = value;
+          actions.append(action);
+        }
+        if (actions.childElementCount) row.append(actions);
+        card.append(row);
+      }
+      results.append(card);
+    }
+    $("asset-total").textContent = (shown === items.length ? shown : shown + " / " + items.length) + " 项资源";
+    if (!shown) {
+      results.append(node("p", items.length ? "没有符合筛选条件的资源。" : "此项目尚无已登记的代码或数据集。", "study-empty"));
+      if (assetKind || category || pid || words.length) {
+        results.append(button("清除筛选", () => { resetAssetFilters(); renderAssets(); $("asset-search").focus(); }));
+      }
+    }
+  }
+
   function histogram(field, filterId, title) {
     const counts = new Map();
     for (const paper of state.papers) {
@@ -258,7 +341,9 @@ export function initStudyViews(showReadMode) {
     }
     const stats = node("div", null, "stats-grid");
     const metrics = [["论文", papers.length, () => openPaperList("", "")],
-      ...Object.entries(types).map(([kind, label]) => [label, catalog.filter(entry => entry.item.kind === kind).length, () => openLibrary({kind})])];
+      ...Object.entries(types).map(([kind, label]) => [label, catalog.filter(entry => entry.item.kind === kind).length, () => openLibrary({kind})]),
+      ...Object.entries(assetKinds).map(([kind, label]) => [label, (state.researchAssets?.items || []).filter(item => item.kind === kind).length,
+        () => { resetAssetFilters(kind); showView("assets"); $("assets-view").scrollTop = 0; }])];
     for (const [label, count, open] of metrics) {
       const metric = button("", open, "metric");
       metric.append(node("span", label), node("strong", String(count)));
@@ -295,6 +380,15 @@ export function initStudyViews(showReadMode) {
     const picker = $("resource-paper"), oldPaperId = picker.value;
     picker.replaceChildren(new Option("全部论文", ""), ...state.papers.map(p => new Option(p.id + " · " + p.title, p.id)));
     picker.value = state.papers.some(p => p.id === oldPaperId) ? oldPaperId : "";
+    const paperPicker = $("asset-paper"), oldAssetPaper = paperPicker.value;
+    paperPicker.replaceChildren(...Array.from(picker.options, option => new Option(option.text, option.value)));
+    paperPicker.value = state.papers.some(p => p.id === oldAssetPaper) ? oldAssetPaper : "";
+    const categoryPicker = $("asset-category"), oldCategory = categoryPicker.value;
+    const categories = [...new Set((state.researchAssets?.items || []).flatMap(item =>
+      item.sources.map(source => source.category)).filter(Boolean))].sort((a,b) => a.localeCompare(b, "zh-CN"));
+    categoryPicker.replaceChildren(new Option("全部类别", ""), ...categories.map(value => new Option(value, value)));
+    categoryPicker.value = categories.includes(oldCategory) ? oldCategory : "";
+    if (state.view === "assets") renderAssets();
     if (state.view === "resources") renderResources();
     if (state.view === "workbench") renderWorkbench();
   }
@@ -309,12 +403,19 @@ export function initStudyViews(showReadMode) {
 
   function projectChanged() {
     activeKind = "";
+    resetAssetFilters();
     for (const id of ["resource-paper", "resource-scope", "resource-search"]) $(id).value = "";
     closeReference(false);
     showView("reading");
   }
 
   for (const tab of tabs) tab.addEventListener("click", () => showView(tab.dataset.view));
+  for (const id of ["asset-paper", "asset-category"]) $(id).addEventListener("change", renderAssets);
+  $("asset-search").addEventListener("input", renderAssets);
+  $("asset-kinds").addEventListener("click", event => {
+    const tab = event.target.closest("button");
+    if (tab) { assetKind = tab.dataset.kind; renderAssets(); }
+  });
   for (const id of ["resource-paper", "resource-scope"]) $(id).addEventListener("change", renderResources);
   $("resource-search").addEventListener("input", renderResources);
   $("resource-kinds").addEventListener("click", event => {

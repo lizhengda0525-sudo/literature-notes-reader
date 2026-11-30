@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "agents/openai.yaml",
-      "sha256": "99b51631680ab517a2f2c972c6e8c534e3467c8144685018c8d003f64775c779"
+      "sha256": "42199833c232ae284c5afc43d98a024d7b8492e913eef7ab6fb3ccd6b46f422d"
     },
     {
       "path": "licenses/Delores-MIT.txt",
@@ -20,15 +20,15 @@
     },
     {
       "path": "references/commands.md",
-      "sha256": "b559106801f008ac9e6b82949899da64d8152e522db0bc863481943ac1a1c464"
+      "sha256": "7f33bd1186ac36a603581f1818c284ad5283721ac85527731b2cc3fb80b6f51a"
     },
     {
       "path": "references/maintenance.md",
-      "sha256": "a0b5cb4432bc882ab81684dff4ccc5de7450e6920a468269828843326f6d2b87"
+      "sha256": "1f33c3d6fbca285eca428852f8982c75bf4656787bc230601835ff15d78aeaf1"
     },
     {
       "path": "references/reading.md",
-      "sha256": "59e143b50b046a81900792f0b6b1a7cb95ea10a40f2b9ca988c31e6740217b77"
+      "sha256": "986893f25ff760536d25751358848cc456647fc60dc3d15ff0523cf3990a1793"
     },
     {
       "path": "references/search-and-citations.md",
@@ -40,7 +40,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "417c3b756c4b5ce60860c8f3901b5a7ac02c299562e798427c146747c8f68f3f"
+      "sha256": "6297f04cf70e45e6839ca2dcc6bb82eb92f8c0dffa8e304d8e2de6bf1b97833a"
     },
     {
       "path": "sources.json",

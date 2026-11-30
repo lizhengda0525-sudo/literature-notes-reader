@@ -8,6 +8,7 @@ from functools import partial, wraps
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -16,6 +17,7 @@ import webbrowser
 
 from desktop_store import NoteStore, StateStore, VERSION
 from literature import WorkspaceError
+from paper_resources import asset_file, read_research_assets, research_asset_catalog
 from reader import ReaderHandler, ReaderServer, launch_markdown, launch_zotero, note_summary, paper_detail, zotero_links
 from zotero_library import ZoteroLibrary, bind_item, resolve_paper
 
@@ -114,10 +116,29 @@ class DesktopAPI:
     @guarded
     def list_papers(self, project):
         if not project and not self._notes:
-            return {"ok": True, "papers": []}
+            return {"ok": True, "papers": [], "research_assets": {"items": [], "errors": []}}
         ws = self._project(project).workspace
-        return {"ok": True, "papers": [note_summary(ws, ws.paper(pid)) for pid in ws.ids()],
+        papers = [note_summary(ws, ws.paper(pid)) for pid in ws.ids()]
+        return {"ok": True, "papers": papers, "research_assets": research_asset_catalog(ws.papers, papers),
                 "question_titles": ws.question_titles()}
+
+    @guarded
+    def open_research_asset(self, project, pid, kind, asset_id, target):
+        directory = self._project(project).path(pid).parent
+        entries, _ = read_research_assets(directory)
+        entry = next((item for item in entries if (item["kind"], item["id"]) == (kind, asset_id)), None)
+        if not entry:
+            raise WorkspaceError("这项资源已变更，请刷新总览。")
+        if target == "web" and entry["url"]:
+            if not webbrowser.open(entry["url"]):
+                raise WorkspaceError("未能打开浏览器。")
+        elif target == "local" and entry["local_file"]:
+            path = asset_file(directory, entry["local_file"])
+            explorer = Path(os.environ["SystemRoot"]) / "explorer.exe"
+            subprocess.Popen([str(explorer), "/select,", str(path)])
+        else:
+            raise WorkspaceError("这项资源没有可用的对应入口。")
+        return {"ok": True}
 
     @guarded
     def read_note(self, project, pid):
@@ -359,6 +380,14 @@ def main():
         report = {"version": VERSION, "frozen": bool(getattr(sys, "frozen", False)),
                   "assets": (ASSETS / "reader.mjs").is_file(), "status": api.get_status()}
         try:
+            project = report["status"].get("project")
+            if project:
+                catalog = api.list_papers(project)["research_assets"]
+                report["research_assets"] = {
+                    kind: sum(item["kind"] == kind for item in catalog["items"])
+                    for kind in ("code", "dataset")
+                }
+                report["research_assets"]["errors"] = len(catalog["errors"])
             import webview
             from webview.platforms.winforms import _is_chromium
             report["webview_import"] = True

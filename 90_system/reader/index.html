@@ -25,6 +25,7 @@
   <nav class="view-tabs" aria-label="工作区">
     <button id="tab-reading" data-view="reading" aria-current="page">阅读</button>
     <button id="tab-resources" data-view="resources">资料库</button>
+    <button id="tab-assets" data-view="assets">代码与数据集</button>
     <button id="tab-workbench" data-view="workbench">工作台</button>
   </nav>
   <div class="reader-tools">
@@ -110,6 +111,21 @@
     </div>
     <div id="source-coverage"></div>
     <div id="resource-results"></div>
+  </div>
+</section>
+<section id="assets-view" class="study-view" aria-labelledby="assets-heading" hidden>
+  <div class="study-page">
+    <header class="page-heading"><h1 id="assets-heading">代码与数据集</h1><p id="asset-total" role="status"></p></header>
+    <div class="resource-filters asset-filters" aria-label="筛选代码与数据集">
+      <input type="search" id="asset-search" aria-label="搜索代码与数据集" placeholder="搜索模型、数据集、用途或论文…">
+      <select id="asset-category" aria-label="按类别筛选"><option value="">全部类别</option></select>
+      <select id="asset-paper" aria-label="按关联论文筛选"><option value="">全部论文</option></select>
+    </div>
+    <div id="asset-kinds" class="resource-types" role="group" aria-label="按资源类型筛选">
+      <button data-kind="" aria-pressed="true">全部</button><button data-kind="code" aria-pressed="false">代码与模型</button><button data-kind="dataset" aria-pressed="false">数据集</button>
+    </div>
+    <div id="asset-errors"></div>
+    <div id="asset-results"></div>
   </div>
 </section>
 <section id="workbench-view" class="study-view" aria-labelledby="workbench-heading" hidden>

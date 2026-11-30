@@ -200,6 +200,78 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.state.recovery(self.root, self.pid)["text"], "identical text")
         self.assertEqual(self.state.recovery(self.root, second)["text"], "identical text")
 
+    def test_research_inventory_refreshes_and_combines_paper_specific_sources(self):
+        ws = self.notes.workspace
+        second = ws.register(make_pdf(self.root / "10_inbox/two.pdf", "second"), title="Second")["paper_id"]
+        project = str(self.root)
+        api = DesktopAPI(self.state, project)
+        self.assertEqual(api.list_papers(project)["research_assets"], {"items": [], "errors": []})
+        first_signature = api.get_status()["signature"]
+        manifest = self.path.with_name("research_assets.json")
+        entry = {"kind": "code", "id": "network", "name": "Network models", "models": ["MLP"],
+                 "url": "https://example.org/network", "license": "MIT"}
+        manifest.write_text(json.dumps({"schema_version": 1, "items": [entry]}), "utf-8")
+        single_signature = api.get_status()["signature"]
+        self.assertNotEqual(first_signature, single_signature)
+        second_manifest = ws.papers / second / manifest.name
+        (second_manifest.parent / "archive.zip").write_bytes(b"fixture")
+        second_entry = {**entry, "name": "Network models v2", "models": ["RNN", "MLP"],
+                        "url": "", "local_file": "archive.zip", "license": "未注明"}
+        dataset = {"kind": "dataset", "id": "network", "name": "Network series"}
+        second_manifest.write_text(json.dumps({"schema_version": 1, "items": [second_entry, dataset]}), "utf-8")
+        catalog = api.list_papers(project)["research_assets"]
+        self.assertEqual(catalog["errors"], [])
+        code, data = catalog["items"]
+        self.assertEqual(code["models"], ["MLP", "RNN"])
+        self.assertEqual([s["paper_id"] for s in code["sources"]], [self.pid, second])
+        self.assertEqual([(s["license"], s["local_file"]) for s in code["sources"]],
+                         [("MIT", ""), ("未注明", "archive.zip")])
+        self.assertEqual((data["kind"], data["id"]), ("dataset", "network"))
+        self.assertEqual(data["sources"][0]["paper_title"], "Second")
+        self.assertTrue(ws.check()["ok"])
+        current_signature = api.get_status()["signature"]
+        manifest.write_text(json.dumps({"schema_version": 1, "items": []}), "utf-8")
+        self.assertNotEqual(api.get_status()["signature"], current_signature)
+        self.assertEqual(api.list_papers(project)["research_assets"]["items"][0]["models"], ["RNN", "MLP"])
+        second_manifest.unlink()
+        self.assertEqual(api.list_papers(project)["research_assets"]["items"], [])
+
+    def test_research_resource_launch_uses_current_paper_record_and_keeps_valid_entries(self):
+        project = str(self.root)
+        api = DesktopAPI(self.state, project)
+        manifest = self.path.with_name("research_assets.json")
+        local = self.path.parent / "my archive.zip"
+        local.write_bytes(b"fixture")
+        valid = {"kind": "code", "id": "shared", "name": "Model", "url": "https://example.org/model",
+                 "local_file": local.name}
+        invalid = {"kind": "dataset", "id": "shared", "name": "Data", "url": "file:///test",
+                   "local_file": "../other.zip"}
+        manifest.write_text(json.dumps({"schema_version": 1, "items": [valid, invalid, valid, False]}), "utf-8")
+        catalog = api.list_papers(project)["research_assets"]
+        self.assertEqual(len(catalog["items"]), 2)
+        self.assertEqual(len(catalog["errors"]), 4)
+        self.assertTrue(all(e["paper_id"] == self.pid for e in catalog["errors"]))
+        self.assertFalse(self.notes.workspace.check()["ok"])
+        with patch("desktop.webbrowser.open", return_value=True) as browser, patch("desktop.subprocess.Popen") as reveal:
+            self.assertTrue(api.open_research_asset(project, self.pid, "code", "shared", "web")["ok"])
+            browser.assert_called_once_with(valid["url"])
+            self.assertTrue(api.open_research_asset(project, self.pid, "code", "shared", "local")["ok"])
+            args, = reveal.call_args.args
+            self.assertEqual(Path(args[0]).name.lower(), "explorer.exe")
+            self.assertEqual(args[1:], ["/select,", str(local)])
+            local.unlink()
+            for root, kind, target in ((project, "code", "local"), (project, "dataset", "web"),
+                                       (project, "dataset", "local"), ("other", "code", "web")):
+                self.assertFalse(api.open_research_asset(root, self.pid, kind, "shared", target)["ok"])
+            manifest.write_text("not json", "utf-8")
+            self.assertFalse(api.open_research_asset(project, self.pid, "code", "shared", "web")["ok"])
+            invalid_list = api.list_papers(project)
+            self.assertTrue(invalid_list["ok"])
+            self.assertEqual(invalid_list["research_assets"]["items"], [])
+            self.assertTrue(invalid_list["research_assets"]["errors"])
+            self.assertEqual(browser.call_count, 1)
+            self.assertEqual(reveal.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

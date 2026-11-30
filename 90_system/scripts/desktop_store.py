@@ -13,7 +13,7 @@ import threading
 
 from literature import Workspace, WorkspaceError, temporary_path
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 MAX_NOTE = 2 * 1024 * 1024
 MAX_IMAGE = 8 * 1024 * 1024
 
@@ -230,9 +230,9 @@ class NoteStore:
         questions = (self.workspace.project / "questions.md").stat()
         result = [["questions.md", questions.st_mtime_ns, questions.st_size]]
         for pid in self.workspace.ids():
-            for name in ("paper.json", "close-reading.md", "resources.json"):
+            for name in ("paper.json", "close-reading.md", "resources.json", "research_assets.json"):
                 path = self.root / "20_papers" / pid / name
-                if name == "resources.json" and not path.exists():
+                if name in ("resources.json", "research_assets.json") and not path.exists():
                     continue
                 stat = path.stat()
                 result.append([pid, name, stat.st_mtime_ns, stat.st_size])

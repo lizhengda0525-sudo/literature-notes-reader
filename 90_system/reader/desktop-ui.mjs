@@ -111,6 +111,7 @@ async function save(){
 async function adoptProject(value){
   if(value.cancelled)return;
   status=value;edit.project=value.project;state.ui={positions:{},...value.ui};state.paper=null;state.papers=[];
+  state.researchAssets={items:[],errors:[]};
   ++state.request;clearTimeout(draftTimer);clearTimeout(previewTimer);clearTimeout(uiTimer);
   mode='read';edit.ignoreGuard=true;setDirty(false);study.projectChanged();study.catalogChanged();showMode('read');settings();
   $('library-search').value='';$('status-filter').value='';$('tag-filter').value='';$('rq-filter').value='';
@@ -131,7 +132,7 @@ async function poll(){
     if(value.error){banner(value.error,'warning');return;}
     if(!value.available)return;
     if(lastSignature&&value.signature!==lastSignature){
-      if(edit.dirty){banner('原文件或项目记录已在外部修改。你的编辑已保留，保存时将检查冲突。','warning');}
+      if(edit.dirty){await refresh(false);banner('原文件或项目记录已在外部修改。你的编辑已保留，保存时将检查冲突。','warning');}
       else{edit.ignoreGuard=true;try{await refresh();banner('已更新外部修改的笔记。');}finally{edit.ignoreGuard=false;}}
     }
     lastSignature=value.signature;
@@ -165,7 +166,8 @@ function bindEditor(){
       titleTheme=theme;call('set_title_theme',theme).catch(()=>{titleTheme=null;});
     },
     readPaper: id=>call('read_note',edit.project,id),
-    listPapers: ()=>call('list_papers',edit.project)
+    listPapers: ()=>call('list_papers',edit.project),
+    openResearchAsset: (paperId, kind, id, target)=>call('open_research_asset',edit.project,paperId,kind,id,target)
   };
   $('choose-project').onclick=chooseProject;$('welcome-open').onclick=chooseProject;
   $('recent-projects').onchange=async event=>{
