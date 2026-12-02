@@ -694,7 +694,7 @@ class Workspace:
         self.index()
         return {"paper_id": pid, "metadata_origin": "zotero", "synced_at": meta["zotero_synced_at"]}
 
-    def extract(self, pid):
+    def _open_pdf(self, pid):
         try:
             from pypdf import PdfReader
         except ImportError as error:
@@ -704,7 +704,49 @@ class Workspace:
         path = safe_path(folder, source["file"])
         if sha(path) != source["sha256"]:
             raise WorkspaceError("PDF changed; register a new version instead of overwriting.")
-        reader = PdfReader(str(path))
+        return source, PdfReader(str(path))
+
+    def pages(self, pid, start=None, end=None, offset=0, limit=4000, version=None):
+        source, reader = self._open_pdf(pid)
+        count = len(reader.pages)
+        active = source["version"]
+        if version is not None and version != active:
+            raise WorkspaceError("Active PDF version changed; restart from the intended page.")
+        if not 1 <= limit <= 32000 or offset < 0:
+            raise WorkspaceError("Use a limit of 1..32000 characters and a nonnegative offset.")
+        result = {"paper_id": pid, "version": active, "pages": count}
+        if start is None:
+            if end is not None or offset:
+                raise WorkspaceError("Use --start to specify the first physical page.")
+            return {**result, "usage": f"lit.cmd pages {pid} --start N [--end M] [--limit characters]"}
+        if end is None:
+            end = start
+        if not 1 <= start <= end <= count:
+            raise WorkspaceError(f"Use a physical page range within 1..{count}.")
+        items = []
+        remaining = limit
+        cursor = None
+        for number in range(start, end + 1):
+            if not remaining or len(items) >= 32:
+                cursor = (number, 0)
+                break
+            content = reader.pages[number - 1].extract_text() or ""
+            if offset > len(content):
+                raise WorkspaceError("Offset exceeds the length of the requested page.")
+            part = content[offset:offset + remaining]
+            items.append({"page": number, "text": part, "blank": not content.strip()})
+            remaining -= len(part)
+            if offset + len(part) < len(content):
+                cursor = (number, offset + len(part))
+                break
+            offset = 0
+        resume = None
+        if cursor:
+            resume = {"start": cursor[0], "end": end, "offset": cursor[1], "version": active}
+        return {**result, "items": items, "next": resume}
+
+    def extract(self, pid):
+        source, reader = self._open_pdf(pid)
         lines = ["# 提取全文", "", f"论文：{pid}；PDF 版本：{source['version']}。",
                  "辅助检索缓存；公式、图表和重要数字需回到 PDF 页面核对。", ""]
         blank = []
@@ -813,6 +855,13 @@ def parser():
         stamp.add_argument("identifier"); stamp.add_argument("--status")
     for name in ("extract", "sync", "clean"):
         s = sub.add_parser(name); s.add_argument("paper_id")
+    s = sub.add_parser("pages", help="Inspect an archived PDF or read a bounded physical page range.")
+    s.add_argument("paper_id")
+    s.add_argument("--start", type=int)
+    s.add_argument("--end", type=int)
+    s.add_argument("--offset", type=int, default=0)
+    s.add_argument("--limit", type=int, default=4000)
+    s.add_argument("--version", help="Require this active version when continuing a previous read.")
     s = sub.add_parser("zotero")
     actions = s.add_subparsers(dest="action", required=True)
     actions.add_parser("ping")
@@ -844,6 +893,8 @@ def main(argv=None):
                       if args.action == "new" else ws.stamp(command, args.identifier, args.status))
         elif command == "extract":
             result = ws.extract(args.paper_id)
+        elif command == "pages":
+            result = ws.pages(args.paper_id, args.start, args.end, args.offset, args.limit, args.version)
         elif command == "clean":
             result = ws.clean(args.paper_id)
         elif command == "sync":

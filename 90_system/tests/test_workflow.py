@@ -380,6 +380,40 @@ class WorkspaceBehaviorTests(unittest.TestCase):
         self.assertEqual(manifest["source_sha256"], self.ws.source(self.ws.paper(pid))["sha256"])
         self.assertFalse((self.root / "20_papers" / pid / "extracted").exists())
 
+    def test_pages_ranges_resume_across_text_and_blank_pages(self):
+        from pypdf import PdfWriter
+
+        document = PdfWriter()
+        document.append(make_pdf(self.root / "first.pdf", "first"))
+        document.add_blank_page(width=612, height=792)
+        document.append(make_pdf(self.root / "third.pdf", "third"))
+        incoming = self.root / "10_inbox" / "pages.pdf"
+        document.write(incoming)
+        pid = self.ws.register(incoming)["paper_id"]
+        summary = self.ws.pages(pid)
+        self.assertEqual(summary["pages"], 3)
+        self.assertNotIn("items", summary)
+        full = self.ws.pages(pid, 1, 3)["items"]
+        self.assertTrue(full[1]["blank"])
+        parts = {1: "", 2: "", 3: ""}
+        cursor = {"start": 1, "end": 3}
+        while cursor:
+            chunk = self.ws.pages(pid, **cursor, limit=7)
+            self.assertLessEqual(sum(len(item["text"]) for item in chunk["items"]), 7)
+            for item in chunk["items"]:
+                parts[item["page"]] += item["text"]
+            cursor = chunk["next"]
+        self.assertEqual(list(parts.values()), [item["text"] for item in full])
+        for kwargs in ({"start": 0}, {"start": 4}, {"end": 2}, {"start": 2, "end": 1},
+                       {"start": 2, "offset": 3}, {"start": 1, "limit": 0}):
+            with self.assertRaises(WorkspaceError):
+                self.ws.pages(pid, **kwargs)
+        self.ws.add_version(pid, make_pdf(self.root / "second-version.pdf", "revised"), "v2", activate=True)
+        with self.assertRaisesRegex(WorkspaceError, "version changed"):
+            self.ws.pages(pid, 1, version=summary["version"])
+        self.assertEqual(self.ws.pages(pid)["pages"], 1)
+        self.assertFalse((self.root / ".tmp").exists())
+
     def test_cleanup_preserves_archives_other_papers_and_allows_resume(self):
         first, second = self.add("first"), self.add("second")
         note = self.finish_note(first)

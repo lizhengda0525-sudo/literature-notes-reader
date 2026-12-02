@@ -5,6 +5,8 @@
 ```powershell
 ./lit.cmd register "10_inbox/paper.pdf" --title "论文题名" --rq RQ01
 ./lit.cmd extract P0001
+./lit.cmd pages P0001
+./lit.cmd pages P0001 --start 2 --end 4 --limit 8000
 ./lit.cmd clean P0001
 ./lit.cmd add-version P0001 "10_inbox/revised.pdf" --label v2 --activate
 ./lit.cmd status P0001
@@ -24,6 +26,7 @@
 ```
 
 register 会校验归档副本后移出收件箱原件；外部路径原件保留，--keep-inbox 可保留收件箱副本。
+pages 直接读本地活动版，无需关联 Zotero。省略页码只显示页数和版本；指定起止物理页时默认返回最多 4000 个正文字符。长章节可调大 --limit。结果若含非空 next，用其中的 --start、--end、--offset、--version 继续，直至 next 为空。blank 标记提示回看原 PDF。该命令只读，不生成缓存。
 使用 Windows 桌面软件“精读笔记库”打开文献项目。“编辑 MD”双栏编辑和预览，Ctrl+S 写回正式文件。插入、粘贴或拖入图片后以 images/ 相对路径引用。
 extract 将辅助文本写入 .tmp/extract/Pxxxx/，仅用于定位原文；本轮使用后 clean Pxxxx 删除已知提取产物。clean 保留 PDF、笔记和原图；遇到未知临时内容会停止，需逐项检查。其他任务的临时目录由创建者在使用后清理。
 review new / idea new 只创建模板，须按声明的输入完成实际分析后再 stamp。已有成果直接编辑，不能反复 new。

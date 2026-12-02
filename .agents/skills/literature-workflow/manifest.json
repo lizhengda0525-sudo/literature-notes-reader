@@ -20,7 +20,7 @@
     },
     {
       "path": "references/commands.md",
-      "sha256": "7f33bd1186ac36a603581f1818c284ad5283721ac85527731b2cc3fb80b6f51a"
+      "sha256": "1434966f7728c78fbd27c9407e6087a37fdc06c97cc593d2b94f0eb0aa92b6c1"
     },
     {
       "path": "references/maintenance.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "references/reading.md",
-      "sha256": "986893f25ff760536d25751358848cc456647fc60dc3d15ff0523cf3990a1793"
+      "sha256": "ec8f2d89898a2c4118079584150ac3f69c9f07e34e413a6b7cf62ec681649d8e"
     },
     {
       "path": "references/search-and-citations.md",
@@ -40,7 +40,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "6297f04cf70e45e6839ca2dcc6bb82eb92f8c0dffa8e304d8e2de6bf1b97833a"
+      "sha256": "164319bd78f64aac6f6cd3a8d9eee05cd82254fa56d819bf32395a40d410384b"
     },
     {
       "path": "sources.json",
