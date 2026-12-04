@@ -23,8 +23,12 @@
       "sha256": "1434966f7728c78fbd27c9407e6087a37fdc06c97cc593d2b94f0eb0aa92b6c1"
     },
     {
+      "path": "references/desktop-delivery.md",
+      "sha256": "12965bb154c9f2ae4827c84e44c57753e18897ffefc80922a0ac12589b2aa147"
+    },
+    {
       "path": "references/maintenance.md",
-      "sha256": "1f33c3d6fbca285eca428852f8982c75bf4656787bc230601835ff15d78aeaf1"
+      "sha256": "cd8b772de3cc4f33327c2a3347cea6886bf1aefafe2c139159fa59cef43fbb92"
     },
     {
       "path": "references/reading.md",
@@ -40,7 +44,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "164319bd78f64aac6f6cd3a8d9eee05cd82254fa56d819bf32395a40d410384b"
+      "sha256": "5ecf1f57d94c4c9351a0d126d094a4bd0b143a122329b15597d5b7ccd59e7797"
     },
     {
       "path": "sources.json",
