@@ -1,10 +1,12 @@
 import {state,loadPaper,refresh,setMode,renderMarkdown,renderNotes,imageUrl,notice,rememberPosition,settings} from './reader.mjs';
 import {initStudyViews} from './study.mjs';
 import {initZotero} from './zotero.mjs';
+import {initOverview} from './overview.mjs';
+import {initNoteExport,exportStatus} from './note-export.mjs';
 
 const $=id=>document.getElementById(id);
 const edit={base:'',original:'',dirty:false,project:null,loading:false,saving:false,importing:false,ignoreGuard:false};
-let api,status,study,titleTheme,lastSignature='',uiTimer,draftTimer,previewTimer,pollBusy=false,mode='read';
+let api,status,study,overview,noteExport,titleTheme,lastSignature='',uiTimer,draftTimer,previewTimer,pollBusy=false,mode='read';
 const el=(tag,attributes={},text='')=>{const item=document.createElement(tag);for(const[k,v]of Object.entries(attributes))item.setAttribute(k,v);item.textContent=text;return item;};
 async function call(name,...args){const result=await api[name](...args);if(result?.ok===false&&!result.conflict)throw new Error(result.error||'操作未完成。');return result;}
 function banner(text,kind='info'){$('desktop-banner').textContent=text;$('desktop-banner').hidden=!text;$('desktop-banner').dataset.kind=kind;}
@@ -105,6 +107,7 @@ async function save(){
       $('validation-errors').textContent=(result.validation.errors||[]).join('\n');
       $('validation-dialog').showModal();banner('文件已保存。项目检查发现需要核对的记录，请查看详情。','warning');
     }
+    else if(result.note_export){banner('MD 已保存；Zotero：'+exportStatus(result.note_export)+'。');}
   }catch(error){notice(error);banner('保存未完成，编辑内容仍在当前窗口中。请检查项目盘后重试。','warning');}
   finally{edit.saving=false;$('note-editor').readOnly=false;$('save-note').disabled=!edit.dirty;$('save-status').textContent=edit.dirty?'尚未保存':'已保存到 MD';}
 }
@@ -113,10 +116,11 @@ async function adoptProject(value){
   status=value;edit.project=value.project;state.ui={positions:{},...value.ui};state.paper=null;state.papers=[];
   state.researchAssets={items:[],errors:[]};
   ++state.request;clearTimeout(draftTimer);clearTimeout(previewTimer);clearTimeout(uiTimer);
-  mode='read';edit.ignoreGuard=true;setDirty(false);study.projectChanged();study.catalogChanged();showMode('read');settings();
+  mode='read';edit.ignoreGuard=true;setDirty(false);study.projectChanged();overview.projectChanged();noteExport.projectChanged();study.catalogChanged();showMode('read');settings();
   $('library-search').value='';$('status-filter').value='';$('tag-filter').value='';$('rq-filter').value='';
   $('project-name').textContent=value.name;$('project-name').title=value.project||'';
   $('open-project-folder').disabled=!value.project;
+  $('open-overview').disabled=!value.project;
   $('about-version').textContent='版本 ' + value.version + ' · Windows';
   $('welcome-panel').hidden=!!value.project;
   $('note-editor').value='';$('edit-preview').replaceChildren();
@@ -155,12 +159,16 @@ function buildUi(){
 function bindEditor(){
   buildUi();
   study=initStudyViews(()=>showMode('read'));
+  overview=initOverview({api:call,state,getProject:()=>edit.project,notice,
+    selectPaper:async pid=>{const opened=await loadPaper(pid);if(opened)$('tab-reading').click();return opened;}});
+  noteExport=initNoteExport({api:call,state,getProject:()=>edit.project,notice,isDirty:()=>edit.dirty});
+  $('open-overview').onclick=()=>overview.open().catch(notice);
   const zotero=initZotero(call,()=>edit.project,data=>{
     if(data.previous_signature && lastSignature===data.previous_signature)lastSignature=data.signature;
   });
   window.readerDesktop={beforeNavigate,persistUi,snapshot,
-    loaded:async paper=>{await loaded(paper);study.paperChanged();zotero.paperChanged(paper);},
-    catalogChanged:study.catalogChanged,paperChanged:()=>{study.paperChanged();zotero.paperChanged(state.paper);},
+    loaded:async paper=>{await loaded(paper);study.paperChanged();zotero.paperChanged(paper);noteExport.paperChanged();},
+    catalogChanged:()=>{study.catalogChanged();overview.refresh();},paperChanged:()=>{study.paperChanged();zotero.paperChanged(state.paper);noteExport.paperChanged();},
     titleTheme:theme=>{
       if(theme===titleTheme||typeof api.set_title_theme!=='function')return;
       titleTheme=theme;call('set_title_theme',theme).catch(()=>{titleTheme=null;});

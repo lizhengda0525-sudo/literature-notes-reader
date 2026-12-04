@@ -378,6 +378,8 @@ class Workspace:
                           and meta.get("note_source_sha256") != self.source(meta)["sha256"])
         if (reading is None or reading == before["reading"]) and (
                 verification is None or verification == before["verification"]) and not source_changed:
+            if reading == "deep_read":
+                self.auto_export_notes(pid)
             return {"paper_id": pid, **before}
         if reading:
             meta["reading_status"] = reading
@@ -390,7 +392,127 @@ class Workspace:
                                "reading": meta["reading_status"], "verification": meta["verification_status"]})
         dump(self.papers / pid / "paper.json", meta)
         self.index()
+        if reading == "deep_read":
+            self.auto_export_notes(pid)
         return {"paper_id": pid, "reading": meta["reading_status"], "verification": meta["verification_status"]}
+
+    def note_export_status(self, pid):
+        """Read the last export result without touching Zotero or rewriting metadata."""
+        meta = self.paper(pid)
+        settings = load(self.root / "90_system/workspace.json").get("zotero", {}).get("notes", {})
+        saved = meta.get("zotero_note_export")
+        stale = bool(saved and (saved.get("source_sha256") != self.source(meta)["sha256"]
+                     or saved.get("note_sha256") != sha(safe_path(self.papers / pid, meta["note_path"]))))
+        return {"ok": True, "paper_id": pid, "enabled": settings.get("enabled") is True,
+                "state": saved, "stale": stale,
+                "status": "stale" if stale else (saved or {}).get("status", "not_exported")}
+
+    def auto_export_notes(self, pid, client=None):
+        """A Zotero failure cannot turn a completed local save into a failed save."""
+        try:
+            return self.export_notes(pid, client=client, auto=True)
+        except Exception as error:
+            return {"ok": True, "status": "failed", "paper_id": pid,
+                    "message": "笔记已保存在本地，Zotero 关联未完成，可稍后重试。",
+                    "error_type": type(error).__name__}
+
+    def export_notes(self, pid, client=None, allow_authorize=False, auto=False):
+        """Publish derived notes without changing reading/human verification state.
+
+        The remote operation runs outside the registration lock. A second paper
+        snapshot is checked before merging only our export state, so an external
+        editor or a Zotero rebind cannot be overwritten by an old snapshot.
+        """
+        settings = load(self.root / "90_system/workspace.json").get("zotero", {}).get("notes", {})
+        if auto and settings.get("enabled") is not True:
+            return {"ok": True, "status": "disabled", "paper_id": pid}
+        # Verify the paper even when no Zotero client is currently available.
+        meta = self.paper(pid)
+        folder = self.papers / pid
+        metadata_path = folder / "paper.json"
+        note_path = folder / "close-reading.md"
+        if meta.get("note_path") != "close-reading.md":
+            raise WorkspaceError("仅支持导出本篇的 close-reading.md。")
+        for path in (self.papers, folder, metadata_path, note_path):
+            if path.is_symlink() or path.is_junction():
+                raise WorkspaceError("笔记导出路径不能是链接。")
+        if not folder.resolve().is_relative_to(self.root):
+            raise WorkspaceError("笔记导出路径超出项目。")
+        if meta.get("reading_status") != "deep_read":
+            return {"ok": True, "status": "not_ready", "paper_id": pid,
+                    "message": "完成精读并保存后再关联笔记。"}
+        if meta.get("note_source_sha256") != self.source(meta)["sha256"]:
+            return {"ok": True, "status": "not_ready", "paper_id": pid,
+                    "message": "笔记对应的原文版本已变化，请先更新精读记录。"}
+        errors = self.note_complete(pid)
+        if errors:
+            return {"ok": True, "status": "validation_failed", "paper_id": pid, "errors": errors,
+                    "message": "笔记已保存在本地，检查通过后再导出。"}
+
+        identity_fields = ("zotero_library_type", "zotero_library_id", "zotero_item_key",
+                           "zotero_attachment_key", "zotero_attachment_mode",
+                           "reading_status", "verification_status", "note_source_sha256", "source")
+        def snapshot(value):
+            return ([value.get(field) for field in identity_fields], sha(note_path))
+
+        initial = snapshot(meta)
+        scratch = temporary_path(self.root, "zotero-notes")
+        scratch.mkdir(parents=True, exist_ok=True)
+        lockpath = scratch / (pid + ".lock")
+        try:
+            fd = os.open(lockpath, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            return {"ok": True, "status": "busy", "paper_id": pid,
+                    "message": "这篇论文的笔记正在关联，请稍后刷新。"}
+        try:
+            os.close(fd)
+            try:
+                from zotero_notes import export_notes
+                result = export_notes(self.root, pid, client=client, allow_authorize=allow_authorize,
+                                      native=settings.get("native_note", True) is True,
+                                      md=settings.get("md_link", True) is True)
+            except Exception as error:
+                # The completed local note remains usable even if an optional
+                # client/plugin fails. Do not echo network payloads or secrets.
+                result = {"status": "failed", "paper_id": pid,
+                          "message": "笔记已保存在本地，Zotero 关联未完成，可稍后重试。",
+                          "error_type": type(error).__name__}
+            if not isinstance(result, dict):
+                result = {"status": "failed", "paper_id": pid,
+                          "message": "Zotero 返回的关联结果无效。"}
+            state = result.get("state")
+            if not isinstance(state, dict):
+                state = {key: result[key] for key in ("status", "md", "native", "warnings", "message")
+                         if key in result}
+            else:
+                state = dict(state)
+                state.setdefault("status", result.get("status", "pending"))
+            # These stamps describe the exported input, not human validation.
+            state["note_sha256"] = initial[1]
+            state["source_sha256"] = meta["note_source_sha256"]
+            with self.registration_lock():
+                latest = self.paper(pid)
+                if snapshot(latest) != initial:
+                    return {**result, "ok": True, "status": "stale", "paper_id": pid,
+                            "message": "导出期间笔记、原文或 Zotero 关联发生变化，请重新关联。"}
+                previous = latest.get("zotero_note_export") or {}
+                # Keep the last successfully managed child keys/hashes when an
+                # offline or partial retry only reports a pending status.
+                state = {**previous, **state}
+                # A pending retry with the same input is not a research change.
+                compare = lambda value: {k: v for k, v in value.items() if k not in {"updated_at", "checked_at", "attempted_at"}}
+                if compare(previous) != compare(state):
+                    state["updated_at"] = now()
+                    latest["zotero_note_export"] = state
+                    dump(metadata_path, latest)
+            return {**result, "ok": True, "paper_id": pid, "state": state}
+        finally:
+            lockpath.unlink(missing_ok=True)
+            try:
+                if not any(scratch.iterdir()):
+                    scratch.rmdir()
+            except OSError:
+                pass
 
 
     def artifact_dir(self, kind, identifier):
@@ -839,8 +961,16 @@ def parser():
     s = sub.add_parser("status")
     s.add_argument("paper_id"); s.add_argument("--reading", choices=READING)
     s.add_argument("--verification", choices=VERIFICATION); s.add_argument("--user-confirmed", action="store_true")
-    for name in ("index", "check"):
+    for name in ("index", "check", "overview"):
         sub.add_parser(name)
+    s = sub.add_parser("zotero-notes", help="Inspect or publish derived notes to the local Zotero client.")
+    actions = s.add_subparsers(dest="action", required=True)
+    actions.add_parser("probe", help="Read local capability without requesting write authorization.")
+    q = actions.add_parser("status", help="Read saved export state without contacting Zotero.")
+    q.add_argument("paper_id")
+    q = actions.add_parser("export", help="Link MD and update the generated Zotero child note.")
+    q.add_argument("paper_id")
+    q.add_argument("--authorize", action="store_true", help="Allow Zotero to show its write-authorization dialog.")
     s = sub.add_parser("doctor"); s.add_argument("--probe-zotero", action="store_true")
     for kind in ("review", "idea"):
         s = sub.add_parser(kind)
@@ -885,6 +1015,17 @@ def main(argv=None):
             result = ws.index()
         elif command == "check":
             result = ws.check()
+        elif command == "overview":
+            from literature_overview import build_overview
+            result = {"ok": True, **build_overview(ws.root)}
+        elif command == "zotero-notes":
+            if args.action == "status":
+                result = {"ok": True, **ws.note_export_status(args.paper_id)}
+            elif args.action == "export":
+                result = ws.export_notes(args.paper_id, allow_authorize=args.authorize)
+            else:
+                from zotero_notes import LocalZoteroAPI
+                result = {"ok": True, **LocalZoteroAPI().probe()}
         elif command == "doctor":
             result = ws.doctor(args.probe_zotero)
         elif command in ("review", "idea"):

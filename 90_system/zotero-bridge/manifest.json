@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "精读笔记库 · 本地笔记关联",
+  "version": "1.0.0",
+  "description": "将已授权本地项目的 Markdown 和派生精读笔记关联到 Zotero 论文。",
+  "author": "Literature Notes",
+  "applications": {
+    "zotero": {
+      "id": "literature-notes-bridge@local.workspace",
+      "strict_min_version": "7.0",
+      "strict_max_version": "10.*"
+    }
+  }
+}

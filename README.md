@@ -1,22 +1,25 @@
 # 精读笔记库
 
-用于 Windows 的本地论文 Markdown 阅读和编辑软件。在 [Releases](https://github.com/lizhengda0525-sudo/literature-notes-reader/releases/latest) 获取安装版或免安装版。首次打开时选择含有 `90_system/workspace.json` 的已有文献工作区。
+Windows 本地 Markdown 文献笔记软件。PDF 在 Zotero 阅读，正式精读笔记保存在研究项目中，软件提供浏览、编辑、文献总览和资料对照。
 
-- 在“编辑 MD”左侧写 Markdown，右侧查看实时排版，按 Ctrl+S 保存。阅读与实时预览默认使用 Typora Blue Topaz 暗色配色和标题格式。“Aa”可选择浅色、跟随系统或调整导航材质。
-- 选择、粘贴或拖入 PNG、JPEG、WebP。每张图片最多 8 MB，存入当前论文的 `images/`，相同内容在本篇内复用。正式笔记 `20_papers/Pxxxx/close-reading.md` 通过相对路径引用图片。
-- 将论文导入本机 Zotero 后，打开项目中对应的笔记即可匹配。题名与作者或 DOI 唯一匹配时可直接打开原文。重名、多个 PDF 或独立附件可在“关联 Zotero”中查找并选择。题名下方可管理已有的关联。个人与群组文库均通过本机只读访问。
-- 顶栏“论文库”和“目录”可独立收起，宽窗口按项目记住布局，窄窗口可展开浮动侧栏。系统的减少动态效果和对比度设置也适用于阅读界面。
-- 工具栏可在系统编辑器打开 Markdown。桌面软件支持跨论文检索、章节导航、修改冲突比较和 Windows 当前用户加密的恢复草稿。
+## 下载与使用
 
-顶栏提供阅读、资料库、代码与数据集、工作台，启动时恢复上次的论文与阅读位置。从正文点图、表或公式的编号即可打开侧栏对照，亦可在资料库按论文、类型或正文与补充来源检索。工作台汇总项目中的阅读状态、研究问题、方法标签和资料数量。
+从 [Releases](https://github.com/lizhengda0525-sudo/literature-notes-reader/releases) 下载安装包或免安装 ZIP。免安装版需要完整解压，不能只移动 EXE。首次启动选择包含 `90_system/workspace.json` 的已有文献项目。
 
-“代码与数据集”汇总各篇论文目录中的 `research_assets.json`。可按论文、资源类型和分类筛选，按模型名检索，查看许可及获取条件，打开公开来源或定位本地文件。多篇引用同一资源时合并显示并保留各篇出处。
+- 文献总览：合并 `00_project/candidates.json` 和已登记论文元数据，按会议、年份、方法、全文、核对与阅读状态筛选，维护候选优先级。
+- 精读笔记：直接读取和编辑每篇论文的 `close-reading.md`，支持双栏预览、图片插入、保存冲突检查与加密恢复草稿。
+- 资料库：正文和补充材料中的编号图、表、公式按论文归档；代码与数据集支持跨论文查找。
+- Zotero：只读查找书目并关联原文；可授权本地插件关联 MD 和单向更新原生阅读副本。用户修改过的原生副本会保留冲突，正式 MD 不变。
 
-新笔记依次展示论文信息、摘要、关键词、作者主方法框架图、结论和精读，最后联系动态脑网络建模。摘要、结论默认显示中文，可展开英文原文，关键词照录原论文。原文缺少框架图时会提示读者决定如何处理。
+软件需要 Microsoft Edge WebView2 Runtime，不需要安装 Python。原生笔记中的公式当前保留 TeX 原式；MD 链接文件不由 Zotero 自动同步到其他设备。
 
-## 从源代码运行
+## Zotero 本地插件
 
-使用 Windows x64、Python 3.12 或更新版本和 Edge WebView2 Runtime。在仓库根目录创建虚拟环境后执行：
+在 Zotero 7 或更新版本的插件管理器中从文件安装 `literature-notes-bridge-1.0.0.xpi`。打开已关联论文，点击“授权并同步本篇”，在 Zotero 中确认对应项目。也可以从软件同步面板定位内置 XPI。
+
+项目配置 `zotero.notes.enabled` 控制精读收尾与桌面保存后的自动尝试，`md_link` 和 `native_note` 分别控制两类输出。默认配置关闭自动同步，需按自己的项目启用。授权仅保存在本机；工具不调用 Zotero 云端写接口，Zotero 自身同步遵循用户原有设置。
+
+## 开发
 
 ```powershell
 python -m venv .venv
@@ -24,4 +27,6 @@ python -m venv .venv
 ./.venv/Scripts/python.exe -B 90_system/scripts/desktop.py
 ```
 
-构建安装包还需要 Inno Setup。使用同一环境执行 `90_system/scripts/build_desktop.py --compiler <ISCC.exe路径>`。构建产物在 `90_system/desktop/releases/` 下。测试使用临时合成论文，执行 `python -B -m unittest discover -s 90_system/tests`。
+构建时先运行 `python -B 90_system/zotero-bridge/build.py`，再使用 `build_desktop.py --compiler <ISCC.exe>`。GitHub Actions 从源码测试并构建 Windows 安装包和免安装包，发布页附 SHA-256 校验值。
+
+此仓库仅包含通用软件、测试和模板，不包含任何个人研究项目、论文、笔记或访问凭证。软件功能检查不等同于论文内容的人工核对；实体窗口、不同屏幕缩放与真实 Zotero 联动由用户验收。

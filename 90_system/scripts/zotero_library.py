@@ -202,6 +202,9 @@ def bind_item(ws, pid, library, ref, attachment, mode, expected):
         values = ("user" if scope == "library" else "group", None if scope == "library" else scope.split("/")[1],
                   key, attachment, mode)
         if tuple(meta.get(k) for k in LINK_FIELDS) != values:
+            if tuple(meta.get(k) for k in LINK_FIELDS[:3]) != values[:3] and meta.get("zotero_note_export"):
+                meta.setdefault("zotero_note_export_history", []).append(meta["zotero_note_export"])
+                meta["zotero_note_export"] = {"status": "pending", "message": "已更换 Zotero 论文关联，等待同步新目标。"}
             meta.update(zip(LINK_FIELDS, values))
             meta["zotero_synced_at"] = meta["updated_at"] = now()
             dump(safe_path(ws.papers, f"{pid}/paper.json"), meta)

@@ -2,6 +2,8 @@ altgraph==0.17.5
 bottle==0.13.4
 cffi==2.1.1
 clr_loader==0.3.1
+markdown-it-py==4.2.0
+mdurl==0.1.2
 packaging==26.3
 pefile==2024.8.26
 pillow==13.0.0

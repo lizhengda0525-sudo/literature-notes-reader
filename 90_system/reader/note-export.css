@@ -1,0 +1,12 @@
+.app-bar #open-overview {min-height:34px;padding:0 10px;border:1px solid var(--glass-edge);border-radius:18px;background:var(--raised);white-space:nowrap;color:var(--ink)}
+.note-export-dialog {width:min(740px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px}
+.note-export-dialog h2 {margin-top:0;font-size:21px}
+.note-export-dialog p {line-height:1.7;color:var(--quiet)}
+.note-export-dialog .export-feedback {color:var(--ink);padding:12px;background:var(--selection);border-radius:10px;overflow-wrap:anywhere}
+.note-export-dialog dl {display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px;font-size:14px}
+.note-export-dialog dt {color:var(--quiet)}
+.note-export-dialog dd {margin:0;overflow-wrap:anywhere}
+.note-export-dialog .dialog-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.note-export-dialog button {padding:8px 12px}
+.export-warnings {font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:510px){.app-bar #open-overview{padding-inline:7px;font-size:12px}.note-export-dialog{padding:16px}}

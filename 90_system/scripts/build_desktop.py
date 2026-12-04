@@ -22,7 +22,7 @@ SCRATCH = ROOT / ".tmp" / f"desktop-build-{VERSION}"
 def licenses():
     rows = ["# Third-party notices\n", "Python runtime: Python Software Foundation License.\n"]
     output = SCRATCH / "licenses"
-    for name in ("pywebview", "pythonnet", "clr_loader", "cffi", "pycparser", "bottle", "proxy_tools", "typing_extensions", "pypdf"):
+    for name in ("pywebview", "pythonnet", "clr_loader", "cffi", "pycparser", "bottle", "proxy_tools", "typing_extensions", "pypdf", "markdown-it-py", "mdurl"):
         dist = metadata.distribution(name)
         license_name = dist.metadata.get("License-Expression") or dist.metadata.get("License") or "See bundled license files"
         rows.append(f"- {name} {dist.version}: {license_name}\n")
@@ -68,6 +68,8 @@ PDF 用 Zotero 打开；正式笔记仍是论文目录内的 close-reading.md。
 - 摘要和结论默认显示中文，可展开英文原文。关键词采用作者原词。作者框架图可放大，缺图时由你决定如何处理。
 - 在正文点图、表或公式的编号即可侧栏对照。顶栏的资料库可按论文、类型及正文或补充材料查找原件。
 - 顶栏“代码与数据集”可跨论文搜索模型实现和实验数据，查看用途、许可、来源论文、公开入口及本地归档。
+- 顶栏“文献总览”合并候选与已登记论文，可搜索、组合筛选、排序并修改候选优先级。
+- 本篇标题下“同步笔记到 Zotero”可关联原 MD 并更新原生阅读副本。先在 Zotero 7+ 的插件管理器中安装随附 XPI，再授权本项目。未连接或冲突不影响本地保存。
 - 软件打开上次的论文并恢复阅读位置。工作台汇总当前项目的阅读进度、资料数量和研究主题。
 - 编辑：点击“编辑 MD”，左侧输入、右侧实时预览。粘贴、拖入或选择图片，原文件自动存入本篇 images/。Ctrl+S 保存相对引用，Ctrl+Z 撤销。阅读设置可以切换 Blue Topaz 暗色与浅色。
 - 修改冲突：外部编辑或 Codex 同时改动时，不自动覆盖；比较磁盘与未保存版本后继续手动合并。
@@ -80,7 +82,7 @@ PDF 用 Zotero 打开；正式笔记仍是论文目录内的 close-reading.md。
 下载：https://developer.microsoft.com/microsoft-edge/webview2/
 
 窗口与项目记录位于 %LOCALAPPDATA%\\LiteratureNotes；恢复草稿仅能由原 Windows 用户解密。
-资料保留在用户选择的研究项目目录，软件不迁移原文、不上传研究材料，不自动写 Zotero。
+资料保留在用户选择的研究项目目录，软件不迁移原文。授权后仅通过本机插件写入本项目对应的 Zotero 笔记子项；Zotero 自身云同步遵循原有设置。
 已有研究项目由 Codex/lit.cmd 管理登记与编号；软件维护笔记，保存不代表用户已核对。
 
 交付自动检查覆盖文件保存、冲突、加密草稿、路径、项目恢复、索引与打包资源。

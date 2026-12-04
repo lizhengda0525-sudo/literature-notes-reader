@@ -13,13 +13,19 @@
     "与动态脑网络建模的联系"
   ],
   "zotero": {
-    "mode": "local_read_only",
+    "mode": "local_notes_write",
     "package": "zotero-mcp-server",
-    "version": "0.15.1"
+    "version": "0.15.1",
+    "notes": {
+      "enabled": false,
+      "md_link": true,
+      "native_note": true
+    }
   },
   "catalog": "00_project/catalog.md",
   "source_list": "00_project/sources.md",
   "machine_catalog": "90_system/index/catalog.json",
+  "candidates": "00_project/candidates.json",
   "primary_skill": {
     "name": "literature-workflow",
     "path": ".agents/skills/literature-workflow",

@@ -49,6 +49,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - pypdf 6.10.2: BSD-3-Clause
 
+- markdown-it-py 4.2.0: See bundled license files
+
+- mdurl 0.1.2: See bundled license files
+
 
 Markdown, formula and HTML sanitation libraries: see _internal/reader/vendor/manifest.json and each bundled license.
 

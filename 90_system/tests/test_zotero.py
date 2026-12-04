@@ -112,6 +112,17 @@ class ZoteroTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkspaceError, "P0001"):
             bind_item(self.ws, "P0002", self.library, "library/ARTICLE1", None, "auto", link_revision(self.ws.paper("P0002")))
 
+    def test_rebinding_parent_archives_old_export_baseline(self):
+        self.paper(); self.paper(2, 2)
+        original = self.ws.paper(self.pid)
+        original.update(zotero_library_type="user", zotero_library_id=None, zotero_item_key="ARTICLE1",
+                        zotero_note_export={"status": "synced", "server_id": "old", "native_hash": "old-hash"})
+        dump(self.path, original)
+        result = bind_item(self.ws, self.pid, self.library, "groups/42/ARTICLE1", None, "item", link_revision(original))
+        self.assertEqual(result["zotero_note_export"]["status"], "pending")
+        self.assertNotIn("native_hash", result["zotero_note_export"])
+        self.assertEqual(result["zotero_note_export_history"][0]["native_hash"], "old-hash")
+
     def test_unscoped_legacy_link_preserves_selected_pdf_or_requests_review(self):
         self.paper(); self.pdf(); pdf = self.pdf(6)
         meta = self.ws.paper(self.pid)

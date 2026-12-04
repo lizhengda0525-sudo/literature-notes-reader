@@ -20,6 +20,7 @@ from literature import WorkspaceError
 from paper_resources import asset_file, read_research_assets, research_asset_catalog
 from reader import ReaderHandler, ReaderServer, launch_markdown, launch_zotero, note_summary, paper_detail, zotero_links
 from zotero_library import ZoteroLibrary, bind_item, resolve_paper
+from literature_overview import build_overview, update_candidate
 
 APP_NAME = "精读笔记库"
 RESOURCE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -52,6 +53,7 @@ class DesktopAPI:
         self._close_approved = threading.Event()
         self._generation = 0
         self._zotero = ZoteroLibrary()
+        self._note_client = None
         candidate = root or state.data.get("last_project")
         if candidate:
             try:
@@ -123,6 +125,98 @@ class DesktopAPI:
                 "question_titles": ws.question_titles()}
 
     @guarded
+    def get_overview(self, project):
+        notes = self._project(project)
+        return {"ok": True, **build_overview(notes.root)}
+
+    @guarded
+    def update_candidate(self, project, candidate_id, changes, expected_hash=None):
+        notes = self._project(project)
+        return {"ok": True, **update_candidate(notes.root, candidate_id, changes, expected_hash)}
+
+    def _notes_client(self):
+        if self._note_client is None:
+            from zotero_notes import LocalZoteroAPI
+            self._note_client = LocalZoteroAPI()
+        return self._note_client
+
+    @guarded
+    def get_note_export_status(self, project, pid=None):
+        ws = self._project(project).workspace
+        if pid is None:
+            from literature import load
+            settings = load(ws.root / "90_system/workspace.json").get("zotero", {}).get("notes", {})
+            return {"ok": True, "enabled": settings.get("enabled") is True,
+                    "status": "project", "message": "选择论文可查看本篇同步状态，也可以补同步已精读论文。"}
+        result = ws.note_export_status(pid)
+        return {"ok": True, **result, "export": {**(result.get("state") or {}), "status": result["status"]}}
+
+    @guarded
+    def probe_note_export(self, project):
+        self._project(project)
+        return {"ok": True, **self._notes_client().probe()}
+
+    @guarded
+    def export_zotero_notes(self, project, pid, authorize=False):
+        notes = self._project(project)
+        if not isinstance(authorize, bool):
+            raise WorkspaceError("授权参数无效。")
+        result = notes.workspace.export_notes(pid, client=self._notes_client(), allow_authorize=authorize)
+        return {"ok": True, **result}
+
+    @guarded
+    def export_completed_notes(self, project):
+        ws = self._project(project).workspace
+        results = []
+        for pid in ws.ids():
+            if ws.paper(pid).get("reading_status") == "deep_read":
+                result = ws.export_notes(pid, client=self._notes_client())
+                results.append({"paper_id": pid, "result": result})
+        return {"ok": True, "results": results}
+
+    @guarded
+    def retry_pending_notes(self, project):
+        ws = self._project(project).workspace
+        results = []
+        from literature import load
+        settings = load(ws.root / "90_system/workspace.json").get("zotero", {}).get("notes", {})
+        if settings.get("enabled") is not True:
+            return {"ok": True, "status": "disabled", "results": results}
+        for pid in ws.ids():
+            if ws.paper(pid).get("reading_status") != "deep_read":
+                continue
+            status = ws.note_export_status(pid)["status"]
+            # A manual edit conflict requires attention; do not repeatedly touch it.
+            if status in {"synced", "partial", "conflict", "validation_failed"}:
+                continue
+            result = ws.auto_export_notes(pid, client=self._notes_client())
+            results.append({"paper_id": pid, "result": result})
+            if result.get("status") in {"unavailable", "bridge_required", "needs_authorization", "denied"}:
+                break
+        return {"ok": True, "results": results}
+
+    def _note_retry_loop(self):
+        delay = 15
+        while not self._stop.wait(delay):
+            try:
+                root = str(self._notes.root) if self._notes else None
+                if root:
+                    self.retry_pending_notes(root)
+            except (OSError, ValueError, WorkspaceError):
+                pass
+            delay = 45
+
+    @guarded
+    def locate_zotero_bridge(self, project):
+        self._project(project)
+        archive = RESOURCE / "zotero-bridge/literature-notes-bridge-1.0.0.xpi"
+        if not archive.is_file():
+            raise WorkspaceError("连接插件未包含在当前安装中，请重新下载完整软件包。")
+        explorer = Path(os.environ["SystemRoot"]) / "explorer.exe"
+        subprocess.Popen([str(explorer), "/select,", str(archive)])
+        return {"ok": True}
+
+    @guarded
     def open_research_asset(self, project, pid, kind, asset_id, target):
         directory = self._project(project).path(pid).parent
         entries, _ = read_research_assets(directory)
@@ -154,6 +248,8 @@ class DesktopAPI:
         if result.get("ok"):
             self._drafts.pop((project, pid), None)
             self._persisted_drafts.pop((project, pid), None)
+            if result.get("validation", {}).get("ok") and notes.workspace.paper(pid).get("reading_status") == "deep_read":
+                result["note_export"] = notes.workspace.auto_export_notes(pid, client=self._notes_client())
         return result
 
     @guarded
@@ -265,7 +361,20 @@ class DesktopAPI:
         notes = self._project(project)
         before = notes.path(pid).with_name("paper.json").stat()
         meta = bind_item(notes.workspace, pid, self._zotero, ref, attachment, mode, revision)
-        return {"ok": True, "zotero": zotero_links(meta), **notes.link_signatures(pid, before)}
+        prior = meta.get("zotero_note_export") or {}
+        if prior.get("server_id"):
+            probe = self._notes_client().probe()
+            if probe.get("status") == "ready" and probe.get("server_id") != prior["server_id"]:
+                with notes.workspace.registration_lock():
+                    latest = notes.workspace.paper(pid)
+                    if latest.get("zotero_note_export") == prior:
+                        from literature import dump
+                        latest.setdefault("zotero_note_export_history", []).append(prior)
+                        latest["zotero_note_export"] = {"status": "pending", "message": "已确认新的 Zotero 书库，等待同步。"}
+                        dump(notes.path(pid).with_name("paper.json"), latest)
+        exported = notes.workspace.auto_export_notes(pid, client=self._notes_client())
+        return {"ok": True, "zotero": zotero_links(meta), "note_export": exported,
+                **notes.link_signatures(pid, before)}
 
     @guarded
     def open_link(self, url):
@@ -388,6 +497,9 @@ def main():
                     for kind in ("code", "dataset")
                 }
                 report["research_assets"]["errors"] = len(catalog["errors"])
+                overview = api.get_overview(project)
+                report["overview"] = overview.get("counts", {})
+                report["overview"]["warnings"] = len(overview.get("warnings", []))
             import webview
             from webview.platforms.winforms import _is_chromium
             report["webview_import"] = True
@@ -396,8 +508,9 @@ def main():
             report["pdf_import"] = True
             report["required_assets"] = all((ASSETS / name).is_file() for name in (
                 "index.html", "reader.mjs", "mapping.mjs", "reader.css", "study.mjs", "study.css",
-                "desktop-ui.mjs", "desktop.css", "theme.css", "zotero.mjs", "workspace.css", "vendor/blue-topaz/theme.css", "vendor/katex/katex.min.js",
+                "desktop-ui.mjs", "desktop.css", "theme.css", "zotero.mjs", "workspace.css", "overview.mjs", "overview.css", "note-export.mjs", "note-export.css", "vendor/blue-topaz/theme.css", "vendor/katex/katex.min.js",
                 "vendor/dompurify/purify.min.js", "vendor/marked/marked.esm.js"))
+            report["zotero_bridge"] = (RESOURCE / "zotero-bridge/literature-notes-bridge-1.0.0.xpi").is_file()
         except Exception as error:
             report["error"] = type(error).__name__ + ": " + str(error)
         args.diagnostic_report.parent.mkdir(parents=True, exist_ok=True)
@@ -410,6 +523,8 @@ def main():
     worker.start()
     drafts = threading.Thread(target=api._draft_loop, daemon=True)
     drafts.start()
+    note_sync = threading.Thread(target=api._note_retry_loop, name="zotero-note-retry", daemon=True)
+    note_sync.start()
     try:
         # Establish DPI awareness before the GUI framework creates any controls.
         try:

@@ -13,7 +13,7 @@ import threading
 
 from literature import Workspace, WorkspaceError, temporary_path
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 MAX_NOTE = 2 * 1024 * 1024
 MAX_IMAGE = 8 * 1024 * 1024
 
@@ -229,6 +229,11 @@ class NoteStore:
             raise OSError("项目目录暂时无法访问，请重新连接项目盘。")
         questions = (self.workspace.project / "questions.md").stat()
         result = [["questions.md", questions.st_mtime_ns, questions.st_size]]
+        for relative in ("00_project/candidates.json", "90_system/workspace.json"):
+            path = self.root / relative
+            if path.exists():
+                stat = path.stat()
+                result.append([relative, stat.st_mtime_ns, stat.st_size])
         for pid in self.workspace.ids():
             for name in ("paper.json", "close-reading.md", "resources.json", "research_assets.json"):
                 path = self.root / "20_papers" / pid / name
