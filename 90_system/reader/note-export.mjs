@@ -68,7 +68,7 @@ export function initNoteExport({api,state,getProject,notice,isDirty}) {
   batch.onclick=()=>{if(isDirty?.()){feedback.textContent='请先保存当前 MD，再补同步。';return;}run(async c=>{
     const data=await api('export_completed_notes',c.project);
     const rows=data.results||[];
-    return {...data,message:rows.length?'已处理 '+rows.length+' 篇；各篇状态见文献总览。':'当前没有已精读论文。',
+    return {...data,message:rows.length?'已处理 '+rows.length+' 篇。':'当前没有已精读论文。',
       warnings:rows.map(row=>row.paper_id+'：'+exportStatus(row.result||row)).filter(Boolean)};
   });};
   bridge.onclick=()=>run(async c=>{await api('locate_zotero_bridge',c.project);return {message:'已定位插件。请在 Zotero 的插件管理器中选择安装文件，随后检查连接。'};});

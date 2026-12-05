@@ -124,8 +124,7 @@ body:not(.editing-note) #save-note,body:not(.editing-note) #save-status,.editing
 .asset-card {padding:16px 20px;border:1px solid var(--line);border-radius:16px;background:var(--raised);overflow-wrap:anywhere}
 .asset-head,.asset-actions {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .asset-head h2 {margin:0;font:650 18px/1.45 var(--ui-font);color:var(--ink)}
-.asset-kind,.asset-models,.asset-source small {color:var(--quiet);font:12px/1.55 var(--ui-font)}
-.asset-kind {margin-left:auto}
+.asset-models,.asset-source small {color:var(--quiet);font:12px/1.55 var(--ui-font)}
 .asset-models,.asset-source p {margin:5px 0}
 .asset-source {margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
 .asset-paper-link {padding:0;background:transparent;border:0;text-align:left;color:var(--green);font:600 13px/1.5 var(--ui-font)}
@@ -133,6 +132,8 @@ body:not(.editing-note) #save-note,body:not(.editing-note) #save-status,.editing
 .asset-source small {display:block}
 .asset-actions {margin-top:8px}
 .asset-actions button {padding:4px 10px;font:13px/1.4 var(--ui-font)}
+.asset-code-link {max-width:100%;padding:0;border:0;background:transparent;color:var(--green);text-align:left;font:13px/1.5 var(--mono);overflow-wrap:anywhere;text-decoration:underline}
+.asset-code-papers {display:flex;flex-wrap:wrap;gap:3px 15px;margin-top:6px}
 
 .resume-card {
   width:100%;display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left;

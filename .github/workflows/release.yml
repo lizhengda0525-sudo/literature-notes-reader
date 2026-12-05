@@ -38,8 +38,10 @@ jobs:
         run: |
           python -B -m unittest discover -s 90_system/tests -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --test 90_system/tests/test_overview_frontend.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($module in Get-ChildItem -LiteralPath 90_system/reader -Filter *.mjs) {
+            node --check $module.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           node 90_system/zotero-bridge/test_bridge.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B 90_system/zotero-bridge/build.py
@@ -56,17 +58,17 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path '.tmp/release-verify' -Force | Out-Null
-          $binary = (Resolve-Path -LiteralPath '.tmp/desktop-build-1.7.0/dist/精读笔记库/精读笔记库.exe').Path
+          $binary = (Resolve-Path -LiteralPath '.tmp/desktop-build-1.8.0/dist/精读笔记库/精读笔记库.exe').Path
           $diagnostic = Join-Path (Get-Location) '.tmp/release-verify/diagnostic.json'
           $state = Join-Path (Get-Location) '.tmp/release-verify/state'
           $process = Start-Process -FilePath $binary -ArgumentList @('--diagnostic-report', $diagnostic, '--state-dir', $state) -WindowStyle Hidden -PassThru -Wait
           if ($process.ExitCode -ne 0) { throw 'Packaged diagnostic failed' }
           $report = Get-Content -LiteralPath $diagnostic -Raw | ConvertFrom-Json
-          if ($report.error -or -not $report.required_assets -or -not $report.zotero_bridge -or $report.version -ne '1.7.0') { throw 'Packaged resources invalid' }
+          if ($report.error -or -not $report.required_assets -or -not $report.zotero_bridge -or $report.version -ne '1.8.0') { throw 'Packaged resources invalid' }
           $assets = '.tmp/release-assets'
           New-Item -ItemType Directory -Path $assets -Force | Out-Null
-          Copy-Item -LiteralPath '90_system/desktop/releases/1.7.0/精读笔记库-1.7.0-安装.exe' -Destination "$assets/literature-notes-1.7.0-setup.exe"
-          Copy-Item -LiteralPath '90_system/desktop/releases/1.7.0/精读笔记库-1.7.0-免安装.zip' -Destination "$assets/literature-notes-1.7.0-portable.zip"
+          Copy-Item -LiteralPath '90_system/desktop/releases/1.8.0/精读笔记库-1.8.0-安装.exe' -Destination "$assets/literature-notes-1.8.0-setup.exe"
+          Copy-Item -LiteralPath '90_system/desktop/releases/1.8.0/精读笔记库-1.8.0-免安装.zip' -Destination "$assets/literature-notes-1.8.0-portable.zip"
           Copy-Item -LiteralPath '90_system/zotero-bridge/literature-notes-bridge-1.0.0.xpi' -Destination $assets
           $lines = Get-ChildItem -LiteralPath $assets -File | Sort-Object Name | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name }
           [IO.File]::WriteAllLines((Join-Path (Resolve-Path $assets).Path 'SHA256SUMS.txt'), $lines, [Text.UTF8Encoding]::new($false))
@@ -78,5 +80,5 @@ jobs:
           $utf8 = [Text.UTF8Encoding]::new($false)
           $tempDirectory = Join-Path (Get-Location) '.tmp/release-verify'
           . ./90_system/scripts/release_assets.ps1
-          $result = Publish-VerifiedRelease 'v1.7.0' $env:GITHUB_SHA '.tmp/release-assets' '.github/releases/v1.7.0.md'
+          $result = Publish-VerifiedRelease 'v1.8.0' $env:GITHUB_SHA '.tmp/release-assets' '.github/releases/v1.8.0.md'
           Write-Output $result.html_url

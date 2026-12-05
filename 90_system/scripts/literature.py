@@ -961,7 +961,7 @@ def parser():
     s = sub.add_parser("status")
     s.add_argument("paper_id"); s.add_argument("--reading", choices=READING)
     s.add_argument("--verification", choices=VERIFICATION); s.add_argument("--user-confirmed", action="store_true")
-    for name in ("index", "check", "overview"):
+    for name in ("index", "check"):
         sub.add_parser(name)
     s = sub.add_parser("zotero-notes", help="Inspect or publish derived notes to the local Zotero client.")
     actions = s.add_subparsers(dest="action", required=True)
@@ -1015,9 +1015,6 @@ def main(argv=None):
             result = ws.index()
         elif command == "check":
             result = ws.check()
-        elif command == "overview":
-            from literature_overview import build_overview
-            result = {"ok": True, **build_overview(ws.root)}
         elif command == "zotero-notes":
             if args.action == "status":
                 result = {"ok": True, **ws.note_export_status(args.paper_id)}

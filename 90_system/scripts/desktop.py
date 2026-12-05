@@ -17,10 +17,9 @@ import webbrowser
 
 from desktop_store import NoteStore, StateStore, VERSION
 from literature import WorkspaceError
-from paper_resources import asset_file, read_research_assets, research_asset_catalog
+from paper_resources import asset_file, is_browsable_asset, read_research_assets, research_asset_catalog
 from reader import ReaderHandler, ReaderServer, launch_markdown, launch_zotero, note_summary, paper_detail, zotero_links
 from zotero_library import ZoteroLibrary, bind_item, resolve_paper
-from literature_overview import build_overview, update_candidate
 
 APP_NAME = "精读笔记库"
 RESOURCE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -124,16 +123,6 @@ class DesktopAPI:
         return {"ok": True, "papers": papers, "research_assets": research_asset_catalog(ws.papers, papers),
                 "question_titles": ws.question_titles()}
 
-    @guarded
-    def get_overview(self, project):
-        notes = self._project(project)
-        return {"ok": True, **build_overview(notes.root)}
-
-    @guarded
-    def update_candidate(self, project, candidate_id, changes, expected_hash=None):
-        notes = self._project(project)
-        return {"ok": True, **update_candidate(notes.root, candidate_id, changes, expected_hash)}
-
     def _notes_client(self):
         if self._note_client is None:
             from zotero_notes import LocalZoteroAPI
@@ -221,8 +210,8 @@ class DesktopAPI:
         directory = self._project(project).path(pid).parent
         entries, _ = read_research_assets(directory)
         entry = next((item for item in entries if (item["kind"], item["id"]) == (kind, asset_id)), None)
-        if not entry:
-            raise WorkspaceError("这项资源已变更，请刷新总览。")
+        if not entry or not is_browsable_asset(entry):
+            raise WorkspaceError("这项资源已变更，请刷新目录。")
         if target == "web" and entry["url"]:
             if not webbrowser.open(entry["url"]):
                 raise WorkspaceError("未能打开浏览器。")
@@ -497,9 +486,6 @@ def main():
                     for kind in ("code", "dataset")
                 }
                 report["research_assets"]["errors"] = len(catalog["errors"])
-                overview = api.get_overview(project)
-                report["overview"] = overview.get("counts", {})
-                report["overview"]["warnings"] = len(overview.get("warnings", []))
             import webview
             from webview.platforms.winforms import _is_chromium
             report["webview_import"] = True
@@ -508,7 +494,7 @@ def main():
             report["pdf_import"] = True
             report["required_assets"] = all((ASSETS / name).is_file() for name in (
                 "index.html", "reader.mjs", "mapping.mjs", "reader.css", "study.mjs", "study.css",
-                "desktop-ui.mjs", "desktop.css", "theme.css", "zotero.mjs", "workspace.css", "overview.mjs", "overview.css", "note-export.mjs", "note-export.css", "vendor/blue-topaz/theme.css", "vendor/katex/katex.min.js",
+                "desktop-ui.mjs", "desktop.css", "theme.css", "zotero.mjs", "workspace.css", "note-export.mjs", "note-export.css", "vendor/blue-topaz/theme.css", "vendor/katex/katex.min.js",
                 "vendor/dompurify/purify.min.js", "vendor/marked/marked.esm.js"))
             report["zotero_bridge"] = (RESOURCE / "zotero-bridge/literature-notes-bridge-1.0.0.xpi").is_file()
         except Exception as error:

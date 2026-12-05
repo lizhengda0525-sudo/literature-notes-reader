@@ -454,7 +454,7 @@ document.addEventListener("keydown", event => {
   }
   if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]") || event.target.closest("input,textarea,select,[contenteditable=true]")) return;
   if (state.view === "resources") { event.preventDefault(); $("resource-search").focus(); return; }
-  if (state.view === "assets") { event.preventDefault(); $("asset-search").focus(); return; }
+  if (state.view === "code" || state.view === "dataset") { event.preventDefault(); $("asset-search").focus(); return; }
   if (state.view !== "reading") return;
   event.preventDefault();
   revealLibrary();

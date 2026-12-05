@@ -38,6 +38,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [InstallDelete]
 Type: files; Name: "{app}\_internal\reader\evidence.mjs"
+Type: files; Name: "{app}\_internal\reader\overview.mjs"
+Type: files; Name: "{app}\_internal\reader\overview.css"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："; Flags: checkedonce

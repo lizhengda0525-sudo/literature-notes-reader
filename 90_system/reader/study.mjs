@@ -3,7 +3,7 @@ import {state, loadPaper, imageUrl, notice, rememberPosition, renderLibrary, clo
 const $ = id => document.getElementById(id);
 const types = {figure: "图", table: "表", equation: "公式"};
 const scopes = {main: "正文", supplement: "补充材料"};
-const assetKinds = {code: "代码与模型", dataset: "数据集"};
+const assetKinds = {code: "代码", dataset: "数据集"};
 
 function node(tag, content, className) {
   const element = document.createElement(tag);
@@ -42,9 +42,11 @@ export function initStudyViews(showReadMode) {
     closeDrawer();
     updatePanels();
     $("workspace-menu").open = false;
+    const isAssetView = Object.hasOwn(assetKinds, name);
+    for (const view of ["reading", "resources", "workbench"]) $(view + "-view").hidden = view !== name;
+    $("assets-view").hidden = !isAssetView;
     for (const tab of tabs) {
       const active = tab.dataset.view === name;
-      $(tab.dataset.view + "-view").hidden = !active;
       if (active) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
@@ -52,7 +54,18 @@ export function initStudyViews(showReadMode) {
       $("note-scroll").scrollTop = Number(state.ui.positions?.[state.paper.id]) || 0;
     }
     if (name === "resources") renderResources();
-    if (name === "assets") renderAssets();
+    if (isAssetView) {
+      if (assetKind !== name) {
+        assetKind = name;
+        resetAssetFilters();
+        $("assets-view").scrollTop = 0;
+      }
+      $("assets-heading").textContent = assetKinds[name];
+      $("asset-search").setAttribute("aria-label", "搜索" + assetKinds[name]);
+      $("asset-search").placeholder = name === "code" ? "搜索模型、源码地址或论文…" : "搜索数据集、用途或论文…";
+      updateAssetFilters();
+      renderAssets();
+    }
     if (name === "workbench") renderWorkbench();
   }
 
@@ -227,9 +240,25 @@ export function initStudyViews(showReadMode) {
     }
   }
 
-  function resetAssetFilters(kind = "") {
-    assetKind = kind;
+  function resetAssetFilters() {
     for (const id of ["asset-category", "asset-paper", "asset-search"]) $(id).value = "";
+  }
+
+  function assetItems() {
+    return (state.researchAssets?.items || []).filter(item => item.kind === assetKind);
+  }
+
+  function updateAssetFilters() {
+    const sources = assetItems().flatMap(item => item.sources);
+    const paperIds = new Set(sources.map(source => source.paper_id));
+    const papers = $("asset-paper"), oldPaper = papers.value;
+    papers.replaceChildren(new Option("全部论文", ""), ...state.papers.filter(p => paperIds.has(p.id))
+      .map(p => new Option(p.id + " · " + p.title, p.id)));
+    papers.value = paperIds.has(oldPaper) ? oldPaper : "";
+    const categories = [...new Set(sources.map(source => source.category).filter(Boolean))].sort((a,b) => a.localeCompare(b, "zh-CN"));
+    const picker = $("asset-category"), oldCategory = picker.value;
+    picker.replaceChildren(new Option("全部类别", ""), ...categories.map(value => new Option(value, value)));
+    picker.value = categories.includes(oldCategory) ? oldCategory : "";
   }
 
   async function openAssetPaper(pid) {
@@ -241,8 +270,40 @@ export function initStudyViews(showReadMode) {
     else $("note-scroll").focus({preventScroll:true});
   }
 
+  function assetPaperLink(source) {
+    const paper = button(source.paper_id + " · " + source.paper_title,
+      () => openAssetPaper(source.paper_id).catch(notice), "asset-paper-link");
+    paper.title = "打开这篇论文的笔记";
+    return paper;
+  }
+
+  function assetAction(item, source, target, label) {
+    return button(label, () => window.readerDesktop.openResearchAsset(source.paper_id, item.kind, item.id, target).catch(notice));
+  }
+
+  function renderCodeSources(card, item, sources) {
+    const byUrl = new Map();
+    for (const source of sources) {
+      if (!byUrl.has(source.url)) byUrl.set(source.url, []);
+      byUrl.get(source.url).push(source);
+    }
+    for (const [url, references] of byUrl) {
+      const row = node("section", null, "asset-source asset-code-source");
+      const action = assetAction(item, references[0], "web", url);
+      action.className = "asset-code-link";
+      action.setAttribute("aria-label", "打开源码 " + url);
+      row.append(action);
+      const licenses = [...new Set(references.map(source => source.license).filter(Boolean))];
+      if (licenses.length) row.append(node("small", licenses.join(" · ")));
+      const papers = node("div", null, "asset-code-papers");
+      papers.append(...references.map(assetPaperLink));
+      row.append(papers);
+      card.append(row);
+    }
+  }
+
   function renderAssets() {
-    const {items, errors} = state.researchAssets || {items: [], errors: []};
+    const items = assetItems(), errors = state.researchAssets?.errors || [];
     const pid = $("asset-paper").value, category = $("asset-category").value;
     const words = $("asset-search").value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const results = $("asset-results"), warnings = $("asset-errors");
@@ -256,32 +317,31 @@ export function initStudyViews(showReadMode) {
       details.append(node("summary", "查看资源清单问题（" + messages.length + "）"), list);
       warnings.append(details);
     }
-    for (const tab of $("asset-kinds").querySelectorAll("button")) {
-      tab.setAttribute("aria-pressed", String(tab.dataset.kind === assetKind));
-    }
     let shown = 0;
     for (const item of items) {
-      if (assetKind && item.kind !== assetKind) continue;
-      const matches = item.sources.some(source => {
+      const matches = item.sources.filter(source => {
         if ((pid && source.paper_id !== pid) || (category && source.category !== category)) return false;
         const search = [item.name, source.name, ...source.models, source.description, source.category, source.license,
           source.availability, source.paper_id, source.paper_title, source.url].join(" ").toLocaleLowerCase();
         return words.every(word => search.includes(word));
       });
-      if (!matches) continue;
+      if (!matches.length) continue;
       shown++;
       const card = node("article", null, "asset-card");
       card.dataset.assetId = item.id;
       const head = node("header", null, "asset-head");
-      head.append(node("h2", item.name), node("span", assetKinds[item.kind], "asset-kind"));
+      head.append(node("h2", item.name));
       card.append(head);
-      if (item.models.length) card.append(node("p", "模型 · " + item.models.join("、"), "asset-models"));
-      for (const source of item.sources) {
+      if (item.kind === "code") {
+        const models = [...new Set(matches.flatMap(source => source.models))].filter(model => model !== item.name);
+        if (models.length) card.append(node("p", models.join("、"), "asset-models"));
+        renderCodeSources(card, item, matches);
+        results.append(card);
+        continue;
+      }
+      for (const source of matches) {
         const row = node("section", null, "asset-source");
-        const paper = button(source.paper_id + " · " + source.paper_title,
-          () => openAssetPaper(source.paper_id).catch(notice), "asset-paper-link");
-        paper.title = "打开这篇论文的笔记";
-        row.append(paper);
+        row.append(assetPaperLink(source));
         if (source.name !== item.name) row.append(node("small", source.name));
         if (source.description) row.append(node("p", source.description));
         const fields = [source.category, source.availability, source.license && "许可 · " + source.license].filter(Boolean);
@@ -289,7 +349,7 @@ export function initStudyViews(showReadMode) {
         const actions = node("div", null, "asset-actions");
         for (const [target, value, label] of [["web", source.url, "访问资源网页 ↗"], ["local", source.local_file, "定位本地文件"]]) {
           if (!value) continue;
-          const action = button(label, () => window.readerDesktop.openResearchAsset(source.paper_id, item.kind, item.id, target).catch(notice));
+          const action = assetAction(item, source, target, label);
           action.title = value;
           actions.append(action);
         }
@@ -298,10 +358,10 @@ export function initStudyViews(showReadMode) {
       }
       results.append(card);
     }
-    $("asset-total").textContent = (shown === items.length ? shown : shown + " / " + items.length) + " 项资源";
+    $("asset-total").textContent = (shown === items.length ? shown : shown + " / " + items.length) + " 项";
     if (!shown) {
-      results.append(node("p", items.length ? "没有符合筛选条件的资源。" : "此项目尚无已登记的代码或数据集。", "study-empty"));
-      if (assetKind || category || pid || words.length) {
+      results.append(node("p", items.length ? "没有符合筛选条件的结果。" : "此项目尚无已登记的" + (assetKind === "code" ? "开源代码" : "数据集") + "。", "study-empty"));
+      if (category || pid || words.length) {
         results.append(button("清除筛选", () => { resetAssetFilters(); renderAssets(); $("asset-search").focus(); }));
       }
     }
@@ -343,7 +403,7 @@ export function initStudyViews(showReadMode) {
     const metrics = [["论文", papers.length, () => openPaperList("", "")],
       ...Object.entries(types).map(([kind, label]) => [label, catalog.filter(entry => entry.item.kind === kind).length, () => openLibrary({kind})]),
       ...Object.entries(assetKinds).map(([kind, label]) => [label, (state.researchAssets?.items || []).filter(item => item.kind === kind).length,
-        () => { resetAssetFilters(kind); showView("assets"); $("assets-view").scrollTop = 0; }])];
+        () => { resetAssetFilters(); showView(kind); $("assets-view").scrollTop = 0; }])];
     for (const [label, count, open] of metrics) {
       const metric = button("", open, "metric");
       metric.append(node("span", label), node("strong", String(count)));
@@ -380,15 +440,7 @@ export function initStudyViews(showReadMode) {
     const picker = $("resource-paper"), oldPaperId = picker.value;
     picker.replaceChildren(new Option("全部论文", ""), ...state.papers.map(p => new Option(p.id + " · " + p.title, p.id)));
     picker.value = state.papers.some(p => p.id === oldPaperId) ? oldPaperId : "";
-    const paperPicker = $("asset-paper"), oldAssetPaper = paperPicker.value;
-    paperPicker.replaceChildren(...Array.from(picker.options, option => new Option(option.text, option.value)));
-    paperPicker.value = state.papers.some(p => p.id === oldAssetPaper) ? oldAssetPaper : "";
-    const categoryPicker = $("asset-category"), oldCategory = categoryPicker.value;
-    const categories = [...new Set((state.researchAssets?.items || []).flatMap(item =>
-      item.sources.map(source => source.category)).filter(Boolean))].sort((a,b) => a.localeCompare(b, "zh-CN"));
-    categoryPicker.replaceChildren(new Option("全部类别", ""), ...categories.map(value => new Option(value, value)));
-    categoryPicker.value = categories.includes(oldCategory) ? oldCategory : "";
-    if (state.view === "assets") renderAssets();
+    if (Object.hasOwn(assetKinds, state.view)) { updateAssetFilters(); renderAssets(); }
     if (state.view === "resources") renderResources();
     if (state.view === "workbench") renderWorkbench();
   }
@@ -403,6 +455,7 @@ export function initStudyViews(showReadMode) {
 
   function projectChanged() {
     activeKind = "";
+    assetKind = "";
     resetAssetFilters();
     for (const id of ["resource-paper", "resource-scope", "resource-search"]) $(id).value = "";
     closeReference(false);
@@ -412,10 +465,6 @@ export function initStudyViews(showReadMode) {
   for (const tab of tabs) tab.addEventListener("click", () => showView(tab.dataset.view));
   for (const id of ["asset-paper", "asset-category"]) $(id).addEventListener("change", renderAssets);
   $("asset-search").addEventListener("input", renderAssets);
-  $("asset-kinds").addEventListener("click", event => {
-    const tab = event.target.closest("button");
-    if (tab) { assetKind = tab.dataset.kind; renderAssets(); }
-  });
   for (const id of ["resource-paper", "resource-scope"]) $(id).addEventListener("change", renderResources);
   $("resource-search").addEventListener("input", renderResources);
   $("resource-kinds").addEventListener("click", event => {

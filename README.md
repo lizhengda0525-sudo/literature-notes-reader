@@ -1,14 +1,15 @@
 # 精读笔记库
 
-Windows 本地 Markdown 文献笔记软件。PDF 在 Zotero 阅读，正式精读笔记保存在研究项目中，软件提供浏览、编辑、文献总览和资料对照。
+Windows 本地 Markdown 文献笔记软件。PDF 在 Zotero 阅读，正式精读笔记保存在研究项目中，软件提供浏览、编辑和资料对照。
 
 ## 下载与使用
 
 从 [Releases](https://github.com/lizhengda0525-sudo/literature-notes-reader/releases) 下载安装包或免安装 ZIP。免安装版需要完整解压，不能只移动 EXE。首次启动选择包含 `90_system/workspace.json` 的已有文献项目。
 
-- 文献总览：合并 `00_project/candidates.json` 和已登记论文元数据，按会议、年份、方法、全文、核对与阅读状态筛选，维护候选优先级。
 - 精读笔记：直接读取和编辑每篇论文的 `close-reading.md`，支持双栏预览、图片插入、保存冲突检查与加密恢复草稿。
-- 资料库：正文和补充材料中的编号图、表、公式按论文归档；代码与数据集支持跨论文查找。
+- 资料库：按论文展示留作对照的图、表和公式。
+- 代码：跨论文查找已核实开源许可的实现，并打开源码地址。
+- 数据集：单独查找实验数据、获取方式和相关论文。
 - Zotero：只读查找书目并关联原文；可授权本地插件关联 MD 和单向更新原生阅读副本。用户修改过的原生副本会保留冲突，正式 MD 不变。
 
 软件需要 Microsoft Edge WebView2 Runtime，不需要安装 Python。原生笔记中的公式当前保留 TeX 原式；MD 链接文件不由 Zotero 自动同步到其他设备。

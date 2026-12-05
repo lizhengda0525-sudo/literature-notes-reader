@@ -24,22 +24,6 @@ class DesktopExtensionsTests(unittest.TestCase):
         path.write_text(json.dumps(config), "utf-8")
     tearDown = test_desktop.DesktopTests.tearDown
 
-    def test_overview_combines_candidates_without_registering_them(self):
-        candidates = {"schema_version": 1, "candidates": [{
-            "candidate_id": "C123456789abc", "title": "Candidate", "authors": [],
-            "year": 2026, "venue": "Test", "priority": "medium"}]}
-        path = self.root / "00_project/candidates.json"
-        path.write_text(json.dumps(candidates), "utf-8")
-        api = DesktopAPI(self.state, self.root)
-        overview = api.get_overview(str(self.root))
-        self.assertTrue(overview["ok"])
-        self.assertEqual(overview["counts"]["total"], 2)
-        self.assertEqual(overview["counts"]["registered"], 1)
-        updated = api.update_candidate(str(self.root), "C123456789abc", {"priority": "high"}, overview["candidate_hash"])
-        self.assertTrue(updated["ok"])
-        self.assertEqual(api._workspace.ids(), [self.pid])
-        self.assertFalse(api.update_candidate(str(self.root), "C123456789abc", {"verification_status": "reviewed"})["ok"])
-
     def test_export_status_is_read_only_and_uses_current_project(self):
         api = DesktopAPI(self.state, self.root)
         original = self.path.with_name("paper.json").read_bytes()
@@ -138,7 +122,7 @@ class DesktopExtensionsTests(unittest.TestCase):
         return int(header.split(b" ")[1]), body
 
     def test_static_handler_boundaries_without_a_network_socket(self):
-        self.assertEqual(self.memory_request("/assets/overview.mjs")[0], 200)
+        self.assertEqual(self.memory_request("/assets/overview.mjs")[0], 404)
         for path in ("/api/papers", "/paper/" + self.pid + "/source.pdf", "/assets/%2e%2e/scripts/literature.py"):
             self.assertEqual(self.memory_request(path)[0], 404)
         self.assertEqual(self.memory_request("/", host="untrusted.example")[0], 403)

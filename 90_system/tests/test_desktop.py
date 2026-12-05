@@ -216,16 +216,19 @@ class DesktopTests(unittest.TestCase):
         second_manifest = ws.papers / second / manifest.name
         (second_manifest.parent / "archive.zip").write_bytes(b"fixture")
         second_entry = {**entry, "name": "Network models v2", "models": ["RNN", "MLP"],
-                        "url": "", "local_file": "archive.zip", "license": "未注明"}
-        dataset = {"kind": "dataset", "id": "network", "name": "Network series"}
-        second_manifest.write_text(json.dumps({"schema_version": 1, "items": [second_entry, dataset]}), "utf-8")
+                        "url": "https://example.org/network-v2", "local_file": "archive.zip", "license": "Apache-2.0"}
+        unlicensed = {**entry, "id": "unlicensed", "license": "未注明"}
+        missing_link = {**entry, "id": "missing-link", "url": ""}
+        dataset = {"kind": "dataset", "id": "network", "name": "Network series", "url": None}
+        second_manifest.write_text(json.dumps({"schema_version": 1,
+                                               "items": [second_entry, unlicensed, missing_link, dataset]}), "utf-8")
         catalog = api.list_papers(project)["research_assets"]
         self.assertEqual(catalog["errors"], [])
         code, data = catalog["items"]
         self.assertEqual(code["models"], ["MLP", "RNN"])
         self.assertEqual([s["paper_id"] for s in code["sources"]], [self.pid, second])
         self.assertEqual([(s["license"], s["local_file"]) for s in code["sources"]],
-                         [("MIT", ""), ("未注明", "archive.zip")])
+                         [("MIT", ""), ("Apache-2.0", "archive.zip")])
         self.assertEqual((data["kind"], data["id"]), ("dataset", "network"))
         self.assertEqual(data["sources"][0]["paper_title"], "Second")
         self.assertTrue(ws.check()["ok"])
@@ -243,7 +246,7 @@ class DesktopTests(unittest.TestCase):
         local = self.path.parent / "my archive.zip"
         local.write_bytes(b"fixture")
         valid = {"kind": "code", "id": "shared", "name": "Model", "url": "https://example.org/model",
-                 "local_file": local.name}
+                 "local_file": local.name, "license": "BSD-3-Clause"}
         invalid = {"kind": "dataset", "id": "shared", "name": "Data", "url": "file:///test",
                    "local_file": "../other.zip"}
         manifest.write_text(json.dumps({"schema_version": 1, "items": [valid, invalid, valid, False]}), "utf-8")
@@ -263,6 +266,8 @@ class DesktopTests(unittest.TestCase):
             for root, kind, target in ((project, "code", "local"), (project, "dataset", "web"),
                                        (project, "dataset", "local"), ("other", "code", "web")):
                 self.assertFalse(api.open_research_asset(root, self.pid, kind, "shared", target)["ok"])
+            manifest.write_text(json.dumps({"schema_version": 1, "items": [{**valid, "license": "待核"}]}), "utf-8")
+            self.assertFalse(api.open_research_asset(project, self.pid, "code", "shared", "web")["ok"])
             manifest.write_text("not json", "utf-8")
             self.assertFalse(api.open_research_asset(project, self.pid, "code", "shared", "web")["ok"])
             invalid_list = api.list_papers(project)
